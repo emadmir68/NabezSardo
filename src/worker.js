@@ -771,11 +771,17 @@ async function handlePublicPreview(request, url, pathname) {
     return Response.json({ ok: true, name: "nabzesardo-cloudflare", migrated: true, primary: isPrimary(), origin: "cloudflare", railwayDependency: false, storage: arvanConfig() ? "arvan" : "d1" });
   }
   if (pathname === "/") return html(views.home(db));
-  if (pathname === "/all-news") return html(views.archive(db,Object.fromEntries(url.searchParams)));
+  if (pathname === "/all-news" || pathname === "/archive") return html(views.archive(db,Object.fromEntries(url.searchParams)));
+  if (pathname === "/regions") return html(views.regions(db));
+  if (pathname === "/desks" || pathname === "/categories") return html(views.desks(db));
+  if (pathname === "/saved") return html(views.saved(db));
+
   if (pathname === "/search") return html(views.search(db, url.searchParams.get("q") || ""));
   if (pathname === "/about") return html(views.simple(db, "about"));
   if (pathname === "/contact") return html(views.simple(db, "contact", url.searchParams.get("ok") === "1"));
-  if (pathname === "/send-news") return html(views.simple(db, "send-news", url.searchParams.get("ok") === "1", url.searchParams.get("uploadError") || ""));
+  if (pathname === "/send-news" || pathname === "/submit") return html(views.simple(db, "send-news", url.searchParams.get("ok") === "1", url.searchParams.get("uploadError") || ""));
+  if (pathname === "/editorial-policy") return html(views.editorialPolicy(db));
+  if (pathname === "/follow-up") return html(views.followup(db));
 
   let m = pathname.match(/^\/news\/(.+)$/);
   if (m) {
