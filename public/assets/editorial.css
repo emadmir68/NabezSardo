@@ -67,16 +67,16 @@ a,button,input,textarea,select,[tabindex]{-webkit-tap-highlight-color:transparen
 .rb-theme-toggle{width:42px;padding:0;font-size:16px}
 .rb-theme-icon-light{display:none}
 .rb-search{position:relative;display:flex;align-items:center}
-.rb-search form{display:none;position:absolute;z-index:70;top:calc(100% + 10px);left:0;width:min(340px,85vw);padding:10px;background:var(--rb-surface);border:1px solid var(--rb-rule);box-shadow:var(--rb-shadow)}
-.rb-search.is-open form{display:flex}
-.rb-search input{width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--rb-rule);background:var(--rb-surface-2);color:var(--rb-ink);border-radius:3px}
-.rb-search form button{min-width:48px;border:0;background:var(--rb-accent);color:#fff}
-.rb-menu-toggle{display:none;min-width:44px;min-height:44px;border:1px solid var(--rb-rule);background:transparent;border-radius:4px}
+.rb-search input{position:absolute;z-index:70;top:calc(100% + 10px);left:0;display:none;width:min(340px,85vw);min-height:46px;padding:8px 12px;border:1px solid var(--rb-rule);background:var(--rb-surface);color:var(--rb-ink);border-radius:3px;box-shadow:var(--rb-shadow)}
+.rb-search.is-open input{display:block}
+.rb-search button{min-width:42px;border:1px solid var(--rb-rule);background:transparent;color:var(--rb-ink);border-radius:4px}
+.rb-menu-toggle{display:none;min-width:44px;min-height:44px;border:1px solid var(--rb-rule);background:transparent;border-radius:4px;align-content:center;gap:5px;padding:10px}
+.rb-menu-toggle i{display:block;height:2px;width:18px;background:var(--rb-ink)}
 .rb-nav{background:var(--rb-ink);color:#f7f3eb}
 .rb-nav-inner{min-height:46px;display:flex;align-items:center;gap:0;overflow-x:auto;scrollbar-width:none}
 .rb-nav-inner::-webkit-scrollbar{display:none}
 .rb-nav a{min-height:46px;display:inline-flex;align-items:center;padding:0 17px;border-left:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:700;white-space:nowrap;color:#e7e2d9}
-.rb-nav a:hover,.rb-nav a[aria-current=page]{background:var(--rb-accent);color:#fff}
+.rb-nav a:hover,.rb-nav a.is-active,.rb-nav a[aria-current=page]{background:var(--rb-accent);color:#fff}
 .rb-nav a:first-child{padding-inline:20px}
 .rb-footer{margin-top:76px;background:var(--rb-ink);color:#f5f0e8}
 .rb-footer-main{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:40px;padding-block:44px}
