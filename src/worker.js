@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Buffer } from "node:buffer";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { handleAsNodeRequest } from "cloudflare:node";
 import http from "node:http";
 import { env } from "cloudflare:workers";
@@ -35,6 +36,23 @@ function isPrimary() {
   return String(env.CLOUDFLARE_PRIMARY || "") === "1";
 }
 
+function adminSessionValid(request){
+  const cookie=String(request.headers.get("cookie")||"");
+  const tokenMatch=cookie.match(/(?:^|;\\s*)nabez_admin=([^;]+)/);
+  if(!tokenMatch)return false;
+  const token=decodeURIComponent(tokenMatch[1]||"");
+  const [encoded,signature]=token.split(".");
+  if(!encoded||!signature)return false;
+  let payload="";
+  try{payload=Buffer.from(encoded,"base64url").toString("utf8");}catch{return false;}
+  const [user,stamp]=payload.split(":");
+  const timestamp=Number(stamp);
+  if(user!==String(env.ADMIN_USER||"editor")||!Number.isFinite(timestamp)||Date.now()-timestamp>43200000||timestamp>Date.now()+60000)return false;
+  const expected=createHmac("sha256",String(env.SESSION_SECRET||"dev-secret-change")).update(payload).digest();
+  let actual;
+  try{actual=Buffer.from(signature,"hex");}catch{return false;}
+  return actual.length===expected.length&&timingSafeEqual(actual,expected);
+}
 function automaticDistributionEnabled() {
   return String(env.AUTO_DISTRIBUTION_ENABLED || "") === "1";
 }
@@ -2248,6 +2266,23 @@ export default {
 
     if (!isPrimary() && (p.startsWith("/admin") || (request.method !== "GET" && request.method !== "HEAD"))) {
       return new Response("Preview is read-only. Production writes run only on Cloudflare primary.", { status: 403 });
+    }
+
+
+    if(p==="/api/admin/media"&&request.method==="GET"){
+      if(!isPrimary())return Response.json({ok:false,error:"preview-readonly"},{status:403,headers:{"cache-control":"no-store"}});
+      if(!adminSessionValid(request))return Response.json({ok:false,error:"auth-required"},{status:401,headers:{"cache-control":"no-store"}});
+      await ensureSchema();
+      const rows=await env.DB.prepare("SELECT name,content_type,size,chunk_count,updated_at FROM media_meta ORDER BY updated_at DESC LIMIT 300").all();
+      const items=(rows.results||[]).map(row=>({
+        name:String(row.name||""),
+        url:"/uploads/"+encodeURIComponent(String(row.name||"")),
+        contentType:String(row.content_type||mimeFor(row.name)),
+        size:Number(row.size||0),
+        updatedAt:String(row.updated_at||""),
+        storage:Number(row.chunk_count||0)===0&&arvanConfig()?"Arvan S3":"Cloudflare D1 fallback"
+      }));
+      return Response.json({ok:true,storage:arvanConfig()?"Arvan S3 (D1 fallback enabled)":"Cloudflare D1",count:items.length,totalBytes:items.reduce((sum,item)=>sum+item.size,0),items},{headers:{"cache-control":"no-store"}});
     }
 
     if (p.startsWith("/uploads/") && request.method === "GET") {
