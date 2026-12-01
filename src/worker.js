@@ -2375,6 +2375,9 @@ export default {
       // Serve one server-rendered editorial experience to readers and crawlers.
       // The former React SPA remains in the repository for rollback, but is no
       // longer part of the public request path.
+      if(request.method==='GET'&&(p==='/gemini'||p.startsWith('/gemini/'))){
+        return Response.redirect(new URL('/',request.url).toString(),301);
+      }
       if(request.method==='GET'&&p==='/'&&url.searchParams.get('studio')==='1'){
         return Response.redirect(new URL('/admin',request.url).toString(),302);
       }
