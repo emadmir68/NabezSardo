@@ -2331,34 +2331,11 @@ export default {
     if (isPrimary()) {
       await ensurePrimaryHousekeeping();
 
-      // Serve the React SPA to real browsers, while preserving SSR,
-      // canonical metadata, sitemaps and social bot HTML from the Worker.
-      const accept=String(request.headers.get('accept')||'');
-      const ua=String(request.headers.get('user-agent')||'');
-      const geminiCategory=/^\/category\/[a-z0-9-]+$/i.test(p);
-      const geminiLocal=/^\/(?:local|region)\/[a-z0-9-]+$/i.test(p);
-      const geminiPage=p==='/'||p==='/all-news'||p==='/send-news'||p==='/search'||p==='/about'||p==='/contact'||p==='/editorial-policy'||p==='/follow-up'||p==='/regions'||p==='/categories'||p==='/desks'||p==='/archive'||p==='/submit'||p==='/studio'||p==='/admin/login'||
-        p.startsWith('/news/')||p.startsWith('/n/')||geminiCategory||geminiLocal;
-      if(request.method==='GET'&&geminiPage&&accept.includes('text/html')&&!requiresSeoHtml(ua)){
-        // A removed or blocked article must not receive a successful SPA shell.
-        // Older short-code aliases are resolved by the existing server route.
-        const articleRoute=p.match(/^\/(?:news|n)\/(.+)$/);
-        if(articleRoute){
-          const snap=await getPublicSnapshot();
-          if(!snap.articleByKey.has(articleRoute[1])){
-            const resolved=await handleFastPublic(request,url,p,ctx);
-            if(resolved)return resolved;
-          }
-        }
-        const htmlUrl=new URL('/gemini/',request.url);
-        const page=await env.ASSETS.fetch(new Request(htmlUrl.toString(),{method:'GET'}));
-        if(page.ok){
-          return new Response(page.body,{status:200,headers:{
-            ...securityHeaders(),
-            'content-type':'text/html; charset=utf-8','cache-control':'no-store',
-            'x-nabzesardo-presentation':'gemini-live-d1'
-          }});
-        }
+      // Serve one server-rendered editorial experience to readers and crawlers.
+      // The former React SPA remains in the repository for rollback, but is no
+      // longer part of the public request path.
+      if(request.method==='GET'&&p==='/'&&url.searchParams.get('studio')==='1'){
+        return Response.redirect(new URL('/admin',request.url).toString(),302);
       }
       const fastPublic=await handleFastPublic(request,url,p,ctx);
       if(fastPublic)return fastPublic;
