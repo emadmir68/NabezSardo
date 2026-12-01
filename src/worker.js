@@ -2014,8 +2014,7 @@ async function handleCloudflareAdminLogin(request) {
     return new Response("Invalid login request.", { status: 400 });
   }
   const ok = await verifyRuntimePassword(fields.get("username"), fields.get("password"));
-  const isGemini = new URL(request.url).searchParams.get("gemini") === "1";
-  if (!ok) return Response.redirect(new URL(isGemini ? "/admin/login?gemini=1&error=1" : "/admin/login?error=1", request.url).toString(), 302);
+  if (!ok) return Response.redirect(new URL("/admin/login?error=1", request.url).toString(), 302);
   const body = new URLSearchParams({ username: String(auth.user), password: String(auth.verifier) }).toString();
   const headers = new Headers(request.headers);
   headers.set("content-type", "application/x-www-form-urlencoded");
