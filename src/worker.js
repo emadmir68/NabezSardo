@@ -38,7 +38,7 @@ function isPrimary() {
 
 function adminSessionValid(request){
   const cookie=String(request.headers.get("cookie")||"");
-  const tokenMatch=cookie.match(/(?:^|;\\s*)nabez_admin=([^;]+)/);
+  const tokenMatch=cookie.match(/(?:^|;\s*)nabez_admin=([^;]+)/);
   if(!tokenMatch)return false;
   const token=decodeURIComponent(tokenMatch[1]||"");
   const [encoded,signature]=token.split(".");
