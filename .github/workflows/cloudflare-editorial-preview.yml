@@ -1,0 +1,212 @@
+name: Nabz Sardo Editorial Redesign Preview
+
+on:
+  push:
+    branches:
+      - "redesign/editorial-2026-12-01"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-editorial-2026-12-01-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated editorial redesign branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run application and editorial regression tests
+        run: npm test
+
+      - name: Build static editorial imagery and preserve rollback SPA artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd gemini-source
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+          cd "$GITHUB_WORKSPACE"
+          rm -f public/assets/index-*.js public/assets/index-*.css public/assets/*.woff public/assets/*.woff2
+          mkdir -p public/gemini public/assets public/assets/gemini-design public/src/assets/images
+          cp gemini-source/dist/index.html public/gemini/index.html
+          cp -a gemini-source/dist/assets/. public/assets/
+          cp -a gemini-source/src/assets/images/. public/assets/gemini-design/
+          cp -a gemini-source/src/assets/images/. public/src/assets/images/
+          test -f public/assets/gemini-design/hero_sarduiyeh_highlands_1795255635485.jpg
+
+      - name: Provision isolated staging D1 and Wrangler configuration
+        run: node scripts/prepare-cloudflare-preview-config.js wrangler.staging.jsonc wrangler.staging.generated.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_SHA: ${{ github.sha }}
+
+      - name: Export only the production public-content snapshot
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute nabzesardo-cloudflare-db --remote --json --command "SELECT value FROM app_state WHERE key='db' LIMIT 1" > /tmp/production-db.json
+          node scripts/build-preview-seed.js /tmp/production-db.json /tmp/preview-seed.sql /tmp/preview-meta.json
+          echo "Published-only snapshot prepared. Private contact/citizen records and drafts are excluded."
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Seed isolated preview D1
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute nabzesardo-editorial-preview --remote --file=cloudflare/schema.sql --yes
+          npx wrangler d1 execute nabzesardo-editorial-preview --remote --file=/tmp/preview-seed.sql --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Attach optional read-only Arvan media credentials to preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$ARVAN_ACCESS_KEY" ] && [ -n "$ARVAN_SECRET_KEY" ]; then
+            printf '%s' "$ARVAN_ACCESS_KEY" | npx wrangler secret put ARVAN_ACCESS_KEY --config wrangler.staging.generated.jsonc
+            printf '%s' "$ARVAN_SECRET_KEY" | npx wrangler secret put ARVAN_SECRET_KEY --config wrangler.staging.generated.jsonc
+          else
+            echo "Arvan credentials not configured for preview; branded fallback imagery remains available."
+          fi
+        env:
+          ARVAN_ACCESS_KEY: \${{ secrets.ARVAN_ACCESS_KEY }}
+          ARVAN_SECRET_KEY: \${{ secrets.ARVAN_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy isolated Cloudflare staging Worker (no Production domain)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --config wrangler.staging.generated.jsonc --message "Experimental Editorial — isolated Cloudflare staging" 2>&1 | tee /tmp/wrangler-staging-output.txt
+          PREVIEW_URL="$(node - <<'NODE'
+          const fs=require('fs');
+          const raw=fs.readFileSync('/tmp/wrangler-staging-output.txt','utf8');
+          const match=raw.match(/https:\/\/[^\s"'<>]+\.workers\.dev/);
+          if(!match)process.exit(2);
+          process.stdout.write(match[0].replace(/[),.;]+$/,''));
+          NODE
+          )"
+          echo "PREVIEW_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
+          echo "Staging URL: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Smoke test Cloudflare preview and read-only newsroom
+        shell: bash
+        run: |
+          set -euo pipefail
+          SITE="$PREVIEW_URL"
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$SITE/health" -o /tmp/preview-health.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Isolated Cloudflare staging Worker did not become ready."
+            exit 1
+          fi
+
+          curl -fsS -D /tmp/preview-home.headers "$SITE/" -o /tmp/preview-home.html
+          curl -fsS "$SITE/all-news" -o /tmp/preview-archive.html
+          curl -fsS "$SITE/editorial-policy" -o /tmp/preview-policy.html
+          curl -fsS "$SITE/follow-up" -o /tmp/preview-followup.html
+          curl -fsS "$SITE/__preview/admin" -o /tmp/preview-admin.html
+          curl -fsS "$SITE/__preview/admin/editor" -o /tmp/preview-editor.html
+          curl -fsS "$SITE/__preview/admin/share-kit" -o /tmp/preview-share-kit.html
+          curl -fsS "$SITE/robots.txt" -o /tmp/preview-robots.txt
+          curl -fsS "$SITE/assets/editorial.css?v=smoke" -o /tmp/preview-editorial.css
+          curl -fsS "$SITE/assets/editorial.js?v=smoke" -o /tmp/preview-editorial.js
+          curl -fsS "$SITE/fonts.css?v=smoke" -o /tmp/preview-fonts.css
+          curl -fsS "$SITE/assets/text-story.css?v=smoke" -o /tmp/preview-text-story.css
+          curl -fsS "$SITE/assets/text-story.js?v=smoke" -o /tmp/preview-text-story.js
+          curl -fsS "$SITE/assets/rebirth-mark.svg?v=smoke" -o /tmp/preview-rebirth-mark.svg
+          curl -fsS "$SITE/regions" -o /tmp/preview-regions.html
+          curl -fsS "$SITE/desks" -o /tmp/preview-desks.html
+          curl -fsS "$SITE/saved" -o /tmp/preview-saved.html
+
+          grep -q '\.rb-topline' /tmp/preview-editorial.css
+          grep -q 'data-menu-toggle' /tmp/preview-editorial.js
+          grep -q 'data-hero-carousel' /tmp/preview-editorial.js
+          grep -q 'Vazirmatn' /tmp/preview-fonts.css
+          grep -q 'text-story-dialog' /tmp/preview-text-story.css
+          grep -q 'data-article-text-story' /tmp/preview-text-story.js
+          grep -q 'viewBox="0 0 48 48"' /tmp/preview-rebirth-mark.svg
+
+          grep -qi 'x-robots-tag: noindex, nofollow, noarchive' /tmp/preview-home.headers
+          grep -q '/assets/editorial.css' /tmp/preview-home.html
+          grep -q '/assets/editorial.js' /tmp/preview-home.html
+          grep -q 'data-hero-carousel' /tmp/preview-home.html
+          grep -q 'data-bookmark-toggle' /tmp/preview-home.html
+          grep -q 'data-saved-page' /tmp/preview-saved.html
+          grep -q 'میزهای منطقه‌ای' /tmp/preview-regions.html
+          grep -q 'میزهای موضوعی' /tmp/preview-desks.html
+          grep -q 'Disallow: /' /tmp/preview-robots.txt
+          grep -q 'EDITORIAL CONTROL ROOM' /tmp/preview-admin.html
+          grep -q 'کتابخانه رسانه' /tmp/preview-admin.html
+          if grep -q 'جایگاه تبلیغ' /tmp/preview-admin.html; then echo 'Ad placement controls must not appear in the newsroom.'; exit 1; fi
+          grep -q 'href="/admin/followups/new"' /tmp/preview-admin.html
+          grep -q 'id="followups"' /tmp/preview-admin.html
+          grep -q 'data-rebirth-editor' /tmp/preview-editor.html
+          grep -q 'data-share-kit-story' /tmp/preview-share-kit.html
+          grep -q 'data-share-copy' /tmp/preview-share-kit.html
+
+          if grep -q '/assets/site.css' /tmp/preview-home.html || grep -q 'premium.css' /tmp/preview-home.html || grep -q '/assets/rebirth.css' /tmp/preview-home.html; then
+            echo "A legacy stylesheet was loaded by the redesigned Cloudflare preview."
+            exit 1
+          fi
+
+          post_status="$(curl -sS -o /tmp/preview-post-response.txt -w '%{http_code}' -X POST "$SITE/admin/articles/new")"
+          test "$post_status" = "403"
+
+          article_slug="$(node -e "const x=require('/tmp/preview-meta.json');process.stdout.write(x.firstArticleSlug||'')")"
+          if [ -n "$article_slug" ]; then
+            curl -fsS "$SITE/news/$article_slug" -o /tmp/preview-article.html
+            grep -q 'rb-article' /tmp/preview-article.html || grep -q 'data-article' /tmp/preview-article.html
+          fi
+
+          node -e "const x=require('/tmp/preview-health.json');if(!x.ok||x.primary!==false||x.origin!=='cloudflare')process.exit(1)"
+          echo "Cloudflare editorial preview passed: homepage, archive, topics, regions, saved stories, article, media library, newsroom dashboard, noindex and read-only checks."
+
+      - name: Install Playwright Chromium for responsive browser audit
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run responsive browser audit on Cloudflare staging
+        run: node scripts/editorial-visual-audit.mjs
+        env:
+          SITE_URL: ${{ steps.deploy.outputs.preview_url }}
+
+      - name: Upload responsive screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabz-sardo-editorial-redesign-audit
+          path: /tmp/nabz-editorial-visual
+          if-no-files-found: ignore
