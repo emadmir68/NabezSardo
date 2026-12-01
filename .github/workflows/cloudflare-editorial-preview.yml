@@ -88,16 +88,16 @@ jobs:
             echo "Arvan credentials not configured for preview; branded fallback imagery remains available."
           fi
         env:
-          ARVAN_ACCESS_KEY: \${{ secrets.ARVAN_ACCESS_KEY }}
-          ARVAN_SECRET_KEY: \${{ secrets.ARVAN_SECRET_KEY }}
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ARVAN_ACCESS_KEY: ${{ secrets.ARVAN_ACCESS_KEY }}
+          ARVAN_SECRET_KEY: ${{ secrets.ARVAN_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy isolated Cloudflare staging Worker (no Production domain)
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler deploy --config wrangler.staging.generated.jsonc --message "Experimental Editorial — isolated Cloudflare staging" 2>&1 | tee /tmp/wrangler-staging-output.txt
+          npx wrangler deploy --config wrangler.staging.generated.jsonc --message "Editorial 1405 — isolated Cloudflare preview" 2>&1 | tee /tmp/wrangler-staging-output.txt
           PREVIEW_URL="$(node - <<'NODE'
           const fs=require('fs');
           const raw=fs.readFileSync('/tmp/wrangler-staging-output.txt','utf8');
