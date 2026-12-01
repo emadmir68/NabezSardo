@@ -183,6 +183,62 @@
       const ok=document.execCommand('copy');area.remove();return ok;
     }catch{return false;}
   }
+  /* Server-backed media library: uploads are indexed in D1 and stored in Arvan S3 when configured. */
+  const mediaRoot=$('[data-media-library]');
+  if(mediaRoot){
+    const status=$('[data-media-status]',mediaRoot),storage=$('[data-media-storage]'),grid=$('[data-media-grid]',mediaRoot);
+    const formatBytes=value=>{
+      const size=Math.max(0,Number(value)||0);
+      if(size<1024)return numberFa(size)+' بایت';
+      if(size<1024*1024)return (size/1024).toFixed(1)+' کیلوبایت';
+      return (size/1024/1024).toFixed(1)+' مگابایت';
+    };
+    const formatDate=value=>{
+      if(!value)return '';
+      const numeric=Number(value);
+      const date=new Date(Number.isFinite(numeric)&&numeric>1000000000?numeric:value);
+      if(Number.isNaN(date.getTime()))return String(value);
+      try{return new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeZone:'Asia/Tehran'}).format(date);}catch{return String(value);}
+    };
+    fetch('/api/admin/media',{credentials:'same-origin',cache:'no-store'})
+      .then(async response=>({response,data:await response.json().catch(()=>({}))}))
+      .then(({response,data})=>{
+        if(!response.ok){
+          if(storage)storage.textContent=response.status===403?'در پیش‌نمایش غیرفعال است':'نیازمند ورود مدیر';
+          if(status)status.textContent=response.status===403?'کتابخانه رسانه در نسخه پیش‌نمایش فعال نیست.':response.status===401?'برای مشاهده کتابخانه رسانه وارد پنل شوید.':'دریافت فهرست رسانه‌ها ناموفق بود.';
+          return;
+        }
+        if(storage)storage.textContent='فضای ذخیره‌سازی اصلی: '+(data.storage||'نامشخص');
+        if(status)status.textContent=numberFa(data.count||0)+' فایل · حجم کل '+formatBytes(data.totalBytes||0)+' · آخرین ۳۰۰ فایل آپلودشده';
+        if(!grid)return;
+        grid.replaceChildren();
+        (Array.isArray(data.items)?data.items:[]).forEach(item=>{
+          const card=document.createElement('article');card.className='rb-media-card';
+          const thumb=document.createElement('div');thumb.className='rb-media-thumb';
+          if(String(item.contentType||'').startsWith('image/')){
+            const img=document.createElement('img');img.src=item.url;img.alt=item.name||'تصویر آپلودشده';img.loading='lazy';img.decoding='async';thumb.appendChild(img);
+          }else{
+            const kind=document.createElement('span');kind.className='rb-media-file-kind';kind.textContent=String(item.contentType||'').startsWith('video/')?'VIDEO':'FILE';thumb.appendChild(kind);
+          }
+          const info=document.createElement('div');info.className='rb-media-info';
+          const name=document.createElement('b');name.textContent=item.name||'بدون نام';
+          const meta=document.createElement('small');meta.textContent=[item.contentType||'فایل',formatBytes(item.size),formatDate(item.updatedAt),item.storage||''].filter(Boolean).join(' · ');
+          info.append(name,meta);
+          const actions=document.createElement('div');actions.className='rb-media-actions';
+          const open=document.createElement('a');open.href=item.url;open.target='_blank';open.rel='noopener noreferrer';open.textContent='مشاهده';
+          const copy=document.createElement('button');copy.type='button';copy.dataset.mediaCopy=item.url;copy.textContent='کپی نشانی';
+          actions.append(open,copy);card.append(thumb,info,actions);grid.appendChild(card);
+        });
+        if(!data.items||!data.items.length){const empty=document.createElement('p');empty.className='rb-empty';empty.textContent='هنوز فایلی از طریق پنل بارگذاری نشده است.';grid.appendChild(empty);}
+      })
+      .catch(()=>{if(status)status.textContent='ارتباط با کتابخانه رسانه برقرار نشد.';});
+    if(grid)grid.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-media-copy]');if(!button)return;
+      const ok=await copyText(new URL(button.dataset.mediaCopy,location.origin).href);
+      button.textContent=ok?'نشانی کپی شد ✓':'کپی نشانی ناموفق بود';
+    });
+  }
+
   $$('[data-copy-link]').forEach(button=>button.addEventListener('click',async()=>{
     const ok=await copyText(location.href);button.textContent=ok?'پیوند کپی شد ✓':'کپی پیوند در دسترس نیست';
   }));
