@@ -142,11 +142,13 @@ function sitemapXml(db){
   const urls=[
     {loc:publicUrl('/'),lastmod:stamp(latestArticle),images:[]},
     {loc:publicUrl('/all-news'),lastmod:stamp(latestArticle),images:[]},
+    {loc:publicUrl('/regions'),lastmod:stamp(latestArticle),images:[]},
+    {loc:publicUrl('/desks'),lastmod:stamp(latestArticle),images:[]},
     {loc:publicUrl('/about'),lastmod:null,images:[]},
     {loc:publicUrl('/contact'),lastmod:null,images:[]},
     {loc:publicUrl('/editorial-policy'),lastmod:null,images:[]},
     ...(latestFollowup?[{loc:publicUrl('/follow-up'),lastmod:latestFollowup.updatedAt||latestFollowup.createdAt,images:[]}]:[]),
-    ...['sardouiyeh','jiroft','anbarabad','kahnuj','south-kerman']
+    ...['sardouiyeh','jiroft','anbarabad','kahnuj','faryab','south-kerman']
       .map(key=>({loc:publicUrl('/local/'+key),lastmod:localLastmod(key),images:[]}))
       .filter(x=>x.lastmod),
     ...db.categories.map(x=>({loc:publicUrl('/category/'+encodeURIComponent(x.id)),lastmod:stamp(latestOf(articles.filter(a=>a.categoryId===x.id))),images:[]})).filter(x=>x.lastmod),
