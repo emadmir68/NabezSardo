@@ -552,8 +552,16 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&p==='/news-sitemap.xml')return send(res,200,newsSitemapXml(db),'application/xml; charset=utf-8',{'Cache-Control':'public,max-age=300'});
   if(req.method==='GET'&&p==='/feed.xml')return send(res,200,rssXml(db),'application/rss+xml; charset=utf-8',{'Cache-Control':'public,max-age=300'});
   if(req.method==='GET'&&p==='/'){analytics.track(req,p);return send(res,200,views.home(db));}
+  if(req.method==='GET'&&p==='/'&&u.searchParams.get('studio')==='1')return permanentRedirect(res,'/admin');
+  if(req.method==='GET'&&p==='/studio')return permanentRedirect(res,'/admin');
+  if(req.method==='GET'&&p==='/gemini')return permanentRedirect(res,'/');
+  if(req.method==='GET'&&p==='/archive')return permanentRedirect(res,'/all-news');
+  if(req.method==='GET'&&p==='/submit')return permanentRedirect(res,'/send-news');
   if(req.method==='GET'&&p==='/nabez60')return permanentRedirect(res,'/all-news');
   if(req.method==='GET'&&p==='/all-news'){analytics.track(req,p);return send(res,200,views.archive(db,Object.fromEntries(u.searchParams)));}
+  if(req.method==='GET'&&p==='/regions'){analytics.track(req,p);return send(res,200,views.regions(db));}
+  if(req.method==='GET'&&(p==='/desks'||p==='/categories')){analytics.track(req,p);return send(res,200,views.desks(db));}
+  if(req.method==='GET'&&p==='/saved'){analytics.track(req,p);return send(res,200,views.saved(db));}
   if(req.method==='GET'&&p==='/briefs')return permanentRedirect(res,'/category/short-news');
   if(req.method==='GET'&&p==='/search'){analytics.track(req,p);return send(res,200,views.search(db,u.searchParams.get('q')||''));}
   if(req.method==='GET'&&p==='/about'){analytics.track(req,p);return send(res,200,views.simple(db,'about'));}
@@ -563,7 +571,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&p==='/follow-up'){analytics.track(req,p);return send(res,200,views.followup(db));}
   if(req.method==='GET'&&p==='/admin/login'){
     const loginHtml=views.login(u.searchParams.get('error')==='1');
-    return send(res,200,u.searchParams.get('gemini')==='1'?loginHtml.replace('action="/admin/login"','action="/admin/login?gemini=1"'):loginHtml);
+    return send(res,200,loginHtml);
   }
   if(req.method==='GET'&&p==='/admin/logout')return redirect(res,'/admin/login','nabez_admin=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
 
@@ -616,9 +624,9 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/admin/login'){
       if(f.username===ADMIN_USER&&f.password===ADMIN_PASS){
         const secure=process.env.NODE_ENV==='production'?'; Secure':'';
-        return redirect(res,(u.searchParams.get('gemini')==='1'?'/?studio=1':'/admin'),'nabez_admin='+token()+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200'+secure);
+        return redirect(res,'/admin','nabez_admin='+token()+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200'+secure);
       }
-      return redirect(res,u.searchParams.get('gemini')==='1'?'/admin/login?gemini=1&error=1':'/admin/login?error=1');
+      return redirect(res,'/admin/login?error=1');
     }
     if(p==='/contact'){
       if(String(f.website||'').trim())return redirect(res,'/contact?ok=1');
