@@ -118,6 +118,7 @@ export function AdminStudio({
   useEffect(()=>{const t=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(t);},[]);
   const refresh=async()=>{if(refreshing)return;setRefreshing(true);try{await onRefresh();}finally{setRefreshing(false);}};
   const [activeTab, setActiveTab] = useState<StudioTab>('dashboard');
+  useEffect(()=>{if(!navOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setNavOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[navOpen]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

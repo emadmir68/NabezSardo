@@ -23,7 +23,6 @@ import { TopBar } from './components/TopBar';
 import {
   CATEGORIES,
   INITIAL_ARTICLES,
-  INITIAL_CITIZEN_REPORTS,
   REGIONS,
 } from './data/initialData';
 import {
@@ -167,18 +166,14 @@ export default function App() {
   // Start empty: never briefly flash fictional sample headlines on the live site.
   const [articles, setArticles] = useState<Article[]>([]);
   const [dataSource, setDataSource] = useState<'worker-d1' | 'fallback'>('fallback');
-  const [citizenReports, setCitizenReports] = useState<CitizenReport[]>(() =>
-    loadJson<CitizenReport[]>(STORAGE_KEYS.reports, INITIAL_CITIZEN_REPORTS)
-  );
+  const [citizenReports, setCitizenReports] = useState<CitizenReport[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(() =>
     loadJson<MediaAsset[]>(STORAGE_KEYS.media, DEFAULT_MEDIA_ASSETS)
   );
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(() =>
     loadJson<SiteSettings>(STORAGE_KEYS.settings, DEFAULT_SITE_SETTINGS)
   );
-  const [contactMessages, setContactMessages] = useState<ContactSubmission[]>(() =>
-    loadJson<ContactSubmission[]>(STORAGE_KEYS.contacts, [])
-  );
+  const [contactMessages, setContactMessages] = useState<ContactSubmission[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() =>
     loadJson<string[]>(STORAGE_KEYS.bookmarks, [])
   );
@@ -211,7 +206,7 @@ export default function App() {
 
   useEffect(() => {
     if (adminToken || adminAuthChecked) return;
-    if (!wantsStudioAuth && activeView !== 'studio' && activeView !== 'admin-login') return;
+    if (activeView !== 'studio' && activeView !== 'admin-login') return;
     let active = true;
     fetchAdminAuthStatus(null).then(async (status) => {
       if (!active) return;
@@ -254,8 +249,9 @@ export default function App() {
   }, []);
 
   // Public feed must not overwrite the authenticated newsroom snapshot.
+  const isAdminRoute=activeView==='studio'||activeView==='admin-login';
   useEffect(() => {
-    if(activeView==='studio'||activeView==='admin-login')return;
+    if(isAdminRoute)return;
     let active = true;
     fetchLiveArticles({ summary: true }).then((res) => {
       if (!active) return;
@@ -275,7 +271,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [activeView]);
+  }, [isAdminRoute]);
 
   useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
@@ -359,16 +355,8 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.locale, JSON.stringify(locale));
   }, [locale]);
 
-  // Persist local preview state
-  useEffect(() => {
-    if (dataSource === 'fallback') {
-      window.localStorage.setItem(STORAGE_KEYS.articles, JSON.stringify(articles));
-    }
-  }, [articles, dataSource]);
-
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.reports, JSON.stringify(citizenReports));
-  }, [citizenReports]);
+  // Never retain authenticated drafts or private inbox data in browser storage.
+  useEffect(()=>{try{[STORAGE_KEYS.articles,STORAGE_KEYS.reports,STORAGE_KEYS.contacts].forEach(k=>window.localStorage.removeItem(k));}catch{}},[]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.media, JSON.stringify(mediaAssets));
@@ -378,9 +366,6 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(siteSettings));
   }, [siteSettings]);
 
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(contactMessages));
-  }, [contactMessages]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarkedIds));
@@ -490,6 +475,7 @@ export default function App() {
     setSelectedArticleId(null);
     if (view !== 'archive') setSavedOnly(false);
 
+    if (view === 'studio' && adminToken) {void refreshStudio();}
     if (view === 'studio' && !adminToken) {
       setActiveView('admin-login');
       pushBrowserPath('/admin/login');
@@ -647,16 +633,12 @@ export default function App() {
         pushToast('رصد هوشمند در وضعیت توقف است؛ ابتدا آن را فعال کنید.', 'warning');
         return;
       }
-      if (Number(runRes.errors || 0) > 0) {
-        pushToast(`رصد با ${runRes.errors} خطای منبع انجام شد (${runRes.discovered || 0} دریافتی).`, 'warning');
-        return;
-      }
       const state = await fetchAdminState();
       if (state) {
         setArticles(state.articles);
         if (state.monitor) setMonitorSnapshot(state.monitor);
       }
-      pushToast(`چرخه رصد کامل شد: ${runRes.discovered || 0} دریافتی، ${runRes.queued || 0} پذیرفته‌شده، ${runRes.filtered || 0} ردشده.`, 'success');
+      pushToast(`چرخه رصد: ${runRes.discovered || 0} دریافتی، ${runRes.queued || 0} پذیرفته‌شده، ${runRes.filtered || 0} ردشده${Number(runRes.errors||0)>0?'، '+runRes.errors+' خطای دریافت':''}.`, runRes.ok===false||Number(runRes.errors||0)>0?'warning':'success');
     } finally {
       setMonitorBusy(false);
     }

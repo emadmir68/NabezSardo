@@ -1,0 +1,38 @@
+name: Crystal Admin browser and build checks
+on:
+  push:
+    branches: [design/crystal-admin-2026]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund && npm test
+      - name: Build and typecheck newsroom
+        working-directory: gemini-source
+        run: |
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+      - name: Isolated browser checks with mocked authenticated responses
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cd gemini-source
+          npm run preview -- --host 127.0.0.1 --port 4173 >/tmp/admin-vite.log 2>&1 &
+          cd ..
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node scripts/crystal-admin-visual.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crystal-admin-preview
+          path: /tmp/crystal-admin-visual
+          if-no-files-found: ignore
