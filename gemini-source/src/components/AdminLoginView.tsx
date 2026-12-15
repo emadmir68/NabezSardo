@@ -1,4 +1,7 @@
-import { ArrowRight, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, KeyRound, Lock, ShieldCheck, Eye, EyeOff, Activity } from 'lucide-react';
+import { useState } from 'react';
+import { BrandMark } from './BrandMark';
+import './crystal-admin.css';
 import type { Locale } from '../types/news';
 
 interface AdminLoginViewProps {
@@ -8,13 +11,15 @@ interface AdminLoginViewProps {
 }
 
 export function AdminLoginView({ locale, onCancel }: AdminLoginViewProps) {
+  const [showPassword,setShowPassword]=useState(false);
   const hasError =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('error') === '1';
 
   return (
-    <section className="max-w-lg mx-auto px-4 sm:px-6 py-16 sm:py-24">
-      <div className="luxury-panel rounded-[24px] p-7 sm:p-10 space-y-6">
+    <section className="ca-login" dir={locale==='fa'?'rtl':'ltr'}>
+      <div className="ca-login-art"><BrandMark locale={locale} size="lg"/><div><Activity size={38}/><p>CRYSTAL LIVE / STUDIO</p><h2>{locale==='fa'?'مرکز فرماندهی تحریریه':'Newsroom control center'}</h2><p>{locale==='fa'?'مدیریت خبر، رسانه و رصد هوشمند در یک محیط یکپارچه':'News, media and monitoring in one editorial workspace'}</p></div><span> NABZ SARDO · EDITORIAL ACCESS </span></div>
+      <div className="ca-login-form luxury-panel rounded-[24px] p-7 sm:p-10 space-y-6">
         <div className="space-y-3 text-center">
           <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-[#8F6321]/12 dark:bg-[#D4A85B]/15 text-[#8F6321] dark:text-[#ECC983] border border-[#8F6321]/25 dark:border-[#D4A85B]/30">
             <ShieldCheck className="w-6 h-6" />
@@ -45,11 +50,12 @@ export function AdminLoginView({ locale, onCancel }: AdminLoginViewProps) {
 
         <form method="post" action="/admin/login?gemini=1" className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#161310] dark:text-[#E7E0D3] flex items-center gap-1.5">
+            <label htmlFor="ca-username" className="text-xs font-semibold text-[#161310] dark:text-[#E7E0D3] flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-[#8F6321] dark:text-[#ECC983]" />
               <span>{locale === 'fa' ? 'نام کاربری تحریریه' : 'Username'}</span>
             </label>
             <input
+              id="ca-username"
               name="username"
               type="text"
               required
@@ -60,18 +66,19 @@ export function AdminLoginView({ locale, onCancel }: AdminLoginViewProps) {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#161310] dark:text-[#E7E0D3] flex items-center gap-1.5">
+            <label htmlFor="ca-password" className="text-xs font-semibold text-[#161310] dark:text-[#E7E0D3] flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-[#8F6321] dark:text-[#ECC983]" />
               <span>{locale === 'fa' ? 'رمز عبور' : 'Password'}</span>
             </label>
-            <input
+            <div className="ca-password"><input
+              id="ca-password"
               name="password"
-              type="password"
+              type={showPassword?"text":"password"}
               required
               autoComplete="current-password"
               dir="ltr"
               className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF8] dark:bg-[#0D111C] border border-[#D9CEBA] dark:border-[#252E42] text-sm text-[#161310] dark:text-[#F5F1E8] focus:border-[#8F6321] dark:focus:border-[#ECC983] outline-none"
-            />
+            /><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?(locale==='fa'?'پنهان کردن رمز':'Hide password'):(locale==='fa'?'نمایش رمز':'Show password')}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
           </div>
 
           <button type="submit" className="btn-luxury-ink w-full text-sm">

@@ -23,7 +23,6 @@ import { TopBar } from './components/TopBar';
 import {
   CATEGORIES,
   INITIAL_ARTICLES,
-  INITIAL_CITIZEN_REPORTS,
   REGIONS,
 } from './data/initialData';
 import {
@@ -167,18 +166,14 @@ export default function App() {
   // Start empty: never briefly flash fictional sample headlines on the live site.
   const [articles, setArticles] = useState<Article[]>([]);
   const [dataSource, setDataSource] = useState<'worker-d1' | 'fallback'>('fallback');
-  const [citizenReports, setCitizenReports] = useState<CitizenReport[]>(() =>
-    loadJson<CitizenReport[]>(STORAGE_KEYS.reports, INITIAL_CITIZEN_REPORTS)
-  );
+  const [citizenReports, setCitizenReports] = useState<CitizenReport[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(() =>
     loadJson<MediaAsset[]>(STORAGE_KEYS.media, DEFAULT_MEDIA_ASSETS)
   );
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(() =>
     loadJson<SiteSettings>(STORAGE_KEYS.settings, DEFAULT_SITE_SETTINGS)
   );
-  const [contactMessages, setContactMessages] = useState<ContactSubmission[]>(() =>
-    loadJson<ContactSubmission[]>(STORAGE_KEYS.contacts, [])
-  );
+  const [contactMessages, setContactMessages] = useState<ContactSubmission[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() =>
     loadJson<string[]>(STORAGE_KEYS.bookmarks, [])
   );
@@ -211,15 +206,17 @@ export default function App() {
 
   useEffect(() => {
     if (adminToken || adminAuthChecked) return;
-    if (!wantsStudioAuth && activeView !== 'studio' && activeView !== 'admin-login') return;
+    if (activeView !== 'studio' && activeView !== 'admin-login') return;
     let active = true;
     fetchAdminAuthStatus(null).then(async (status) => {
       if (!active) return;
-      setAdminAuthChecked(true);
-      if (!status.authenticated) return;
-      setAdminToken('signed-cookie-session');
+      if (!status.authenticated) {setAdminAuthChecked(true);return;}
       const state = await fetchAdminState();
-      if (!active || !state) return;
+      if (!active) return;
+      setAdminAuthChecked(true);
+      if (!state) return;
+      setDataSource('worker-d1');
+      setAdminToken('signed-cookie-session');
       setCitizenReports(state.citizenReports);
       setContactMessages(state.contactMessages);
       setArticles(state.articles);
@@ -251,8 +248,10 @@ export default function App() {
     }, 3400);
   }, []);
 
-  // Load fast published news summary + public config + followups on mount
+  // Public feed must not overwrite the authenticated newsroom snapshot.
+  const isAdminRoute=activeView==='studio'||activeView==='admin-login';
   useEffect(() => {
+    if(isAdminRoute)return;
     let active = true;
     fetchLiveArticles({ summary: true }).then((res) => {
       if (!active) return;
@@ -272,7 +271,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
@@ -356,16 +355,8 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.locale, JSON.stringify(locale));
   }, [locale]);
 
-  // Persist local preview state
-  useEffect(() => {
-    if (dataSource === 'fallback') {
-      window.localStorage.setItem(STORAGE_KEYS.articles, JSON.stringify(articles));
-    }
-  }, [articles, dataSource]);
-
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.reports, JSON.stringify(citizenReports));
-  }, [citizenReports]);
+  // Never retain authenticated drafts or private inbox data in browser storage.
+  useEffect(()=>{try{[STORAGE_KEYS.articles,STORAGE_KEYS.reports,STORAGE_KEYS.contacts].forEach(k=>window.localStorage.removeItem(k));}catch{}},[]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.media, JSON.stringify(mediaAssets));
@@ -375,9 +366,6 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(siteSettings));
   }, [siteSettings]);
 
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(contactMessages));
-  }, [contactMessages]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarkedIds));
@@ -487,6 +475,7 @@ export default function App() {
     setSelectedArticleId(null);
     if (view !== 'archive') setSavedOnly(false);
 
+    if (view === 'studio' && adminToken) {void refreshStudio();}
     if (view === 'studio' && !adminToken) {
       setActiveView('admin-login');
       pushBrowserPath('/admin/login');
@@ -625,6 +614,11 @@ export default function App() {
     pushToast('تنظیمات عمومی سایت و پایش در سرور کلودفلر ذخیره شد.', 'success');
   };
 
+  const refreshStudio = async () => {
+    const state=await fetchAdminState();
+    if(!state){pushToast(locale==='fa'?'دریافت اطلاعات مدیریت ناموفق بود.':'Unable to refresh admin data.','warning');return;}
+    setArticles(state.articles);setCitizenReports(state.citizenReports);setContactMessages(state.contactMessages);if(state.monitor)setMonitorSnapshot(state.monitor);if(state.siteSettings)setSiteSettings(prev=>({...prev,...state.siteSettings}));
+  };
   const handleRunMonitor = async () => {
     setMonitorBusy(true);
     try {
@@ -639,16 +633,12 @@ export default function App() {
         pushToast('رصد هوشمند در وضعیت توقف است؛ ابتدا آن را فعال کنید.', 'warning');
         return;
       }
-      if (Number(runRes.errors || 0) > 0) {
-        pushToast(`رصد با ${runRes.errors} خطای منبع انجام شد (${runRes.discovered || 0} دریافتی).`, 'warning');
-        return;
-      }
       const state = await fetchAdminState();
       if (state) {
         setArticles(state.articles);
         if (state.monitor) setMonitorSnapshot(state.monitor);
       }
-      pushToast(`چرخه رصد کامل شد: ${runRes.discovered || 0} دریافتی، ${runRes.queued || 0} پذیرفته‌شده، ${runRes.filtered || 0} ردشده.`, 'success');
+      pushToast(`چرخه رصد: ${runRes.discovered || 0} دریافتی، ${runRes.queued || 0} پذیرفته‌شده، ${runRes.filtered || 0} ردشده${Number(runRes.errors||0)>0?'، '+runRes.errors+' خطای دریافت':''}.`, runRes.ok===false||Number(runRes.errors||0)>0?'warning':'success');
     } finally {
       setMonitorBusy(false);
     }
@@ -677,7 +667,7 @@ export default function App() {
 
   const handleAdminLogout = async () => {
     await logoutAdmin(adminToken);
-    setAdminToken(null);
+    setAdminToken(null);setAdminAuthChecked(false);setMonitorSnapshot(null);setCitizenReports([]);setContactMessages([]);setArticles([]);
     setActiveView('home');
     pushBrowserPath('/');
     pushToast(
@@ -703,9 +693,10 @@ export default function App() {
   const effectiveView: ActiveView =
     activeView === 'studio' && !adminToken ? 'admin-login' : activeView;
 
+  const adminSurface=!activeArticle&&(effectiveView==='studio'||effectiveView==='admin-login');
   return (
-    <div className={`min-h-screen flex flex-col ${effectiveView === 'studio' || effectiveView === 'admin-login' ? 'bg-[#F5F0E6] text-[#141210] dark:bg-[#07090E] dark:text-[#F6F2EA]' : 'pg-site'}`}>
-      <TopBar
+    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':'pg-site'}`}>
+      {!adminSurface&&<TopBar
         latestArticles={publishedArticles}
         onOpenArticle={handleOpenArticle}
         activeView={effectiveView}
@@ -724,7 +715,7 @@ export default function App() {
           pushBrowserPath('/all-news');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-      />
+      />}
 
       <main className="flex-1 w-full"><Suspense fallback={<div role="status" className="p-8 text-center">{locale==="fa"?"در حال بارگذاری…":"Loading…"}</div>}>
         {activeArticle ? (
@@ -798,6 +789,8 @@ export default function App() {
             prefilledMessage={correctionPrefill.message}
             onSubmitContact={handleSubmitContact}
           />
+        ) : effectiveView === 'admin-login' && activeView==='studio' && !adminAuthChecked ? (
+          <div role="status" className="p-10 text-center">{locale==='fa'?'در حال بررسی نشست تحریریه…':'Checking newsroom session…'}</div>
         ) : effectiveView === 'admin-login' ? (
           <AdminLoginView
             locale={locale}
@@ -823,6 +816,9 @@ export default function App() {
             monitorBusy={monitorBusy}
             dataSource={dataSource}
             locale={locale}
+            theme={theme}
+            onToggleTheme={()=>setTheme(t=>t==='dark'?'light':'dark')}
+            onRefresh={refreshStudio}
             onSaveArticle={handleSaveArticle}
             onDeleteArticle={handleDeleteArticle}
             onApproveCitizenReport={handleApproveCitizenReport}
@@ -884,7 +880,7 @@ export default function App() {
         )}
       </Suspense></main>
 
-      <Footer
+      {!adminSurface&&<Footer
         locale={locale}
         onNavigate={handleNavigate}
         onSelectCategory={(cat) => {
@@ -901,7 +897,7 @@ export default function App() {
           pushBrowserPath(`/region/${reg}`);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-      />
+      />}
 
       <SearchModal
         isOpen={searchOpen}
