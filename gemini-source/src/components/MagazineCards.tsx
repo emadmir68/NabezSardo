@@ -15,7 +15,8 @@ function GlassNewsCard(props: MagazineCardProps & { variant?: 'grid'|'row'|'feat
   const href='/news/'+encodeURIComponent(a.slug);
   const open=props.onOpenArticle ?? props.onOpen;
   const Arrow=fa?ArrowLeft:ArrowRight;
-  const image=resolveArticleCoverImage(a);
+  const image=hasRealEditorialPhoto(a)?a.coverImage:'';
+  const urgent=Boolean(a.isBreaking)&&Date.now()-Date.parse(a.publishedAt)<72*3600000&&Date.now()>=Date.parse(a.publishedAt);
   return <article className={'pg-card pg-card--'+variant+(image?' pg-card-photo':' pg-card-text')+(urgent?' pg-card-urgent':'')+' '+(props.className||'')}>
     <a className="pg-card-media" href={href} tabIndex={-1} aria-hidden="true" onClick={e=>{if(open&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();open(a);}}}>
       {image?<EditorialImage src={image} alt="" className="pg-card-image"/>:<div className="pg-crystal-art" data-desk={a.category} aria-hidden="true"><svg viewBox="0 0 240 100" fill="none" preserveAspectRatio="xMidYMid slice"><path d="M-20 58H48L63 37L78 78L104 16L124 66L143 46L160 58H260" stroke="currentColor" strokeWidth="1.5"/><path d="M-30 98L80 0M45 115L170 -10M135 115L260 -10" stroke="currentColor" opacity=".14"/></svg><span>نبض ساردو</span></div>}
