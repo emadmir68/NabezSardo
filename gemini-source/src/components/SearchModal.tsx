@@ -9,9 +9,8 @@ import {
   formatShortDate,
   getCategoryLabel,
   getRegionLabel,
-  resolveArticleCoverImage,
 } from '../utils/formatters';
-import { EditorialImage } from './EditorialImage';
+import { NewsCover } from './MagazineCards';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -183,13 +182,9 @@ export function SearchModal({
                     }}
                     className="magazine-card group w-full text-start rounded-xl p-4 flex items-center gap-4 cursor-pointer"
                   >
-                    <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-[#EFE9DD] dark:bg-[#0B0F18] border-[0.75px] border-[#DDD3C2]/70 dark:border-[#F5F1E8]/10">
-                      <EditorialImage
-                        src={resolveArticleCoverImage(item)}
-                        alt={item.title[locale]}
-                        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]"
-                      />
-                    </div>
+                    <span className="folio-mini">
+                      <NewsCover article={item} locale={locale}/>
+                    </span>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 text-[11px] text-[#5C564D] dark:text-[#9BA3B4]">
                         <span className="font-bold text-[#9E6F2C] dark:text-[#E5C17B]">
@@ -226,3 +221,4 @@ export function SearchModal({
     </div>
   );
 }
+

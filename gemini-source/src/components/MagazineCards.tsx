@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Bookmark, BookmarkCheck, Play, Images, MapPin } from 'lucide-react';
 import type { Article, Locale } from '../types/news';
-import { cleanEditorialDeck, formatRelativeTime, getCategoryLabel, getRegionLabel, hasRealEditorialPhoto } from '../utils/formatters';
+import { cleanEditorialDeck, formatRelativeTime, getCategoryLabel, getRegionLabel, isPlaceholderCoverUrl } from '../utils/formatters';
 
 export interface MagazineCardProps {
   article: Article; locale: Locale; isBookmarked?: boolean; isSaved?: boolean;
@@ -12,8 +12,8 @@ export interface MagazineCardProps {
 // Positions in the 3 x 4 illustration sheet. Never infer a fire or crash from a desk alone.
 const subjects: [RegExp, number][] = [
   [/هوش مصنوعی|ایمیل|جمینای|فناوری|سایبری|رایانه/, 0],
-  [/باران|بارش|برف|هواشناسی|سرما|سیلاب/, 1],
-  [/آتش|حریق|شعله/, 2],
+  [/باران|بارش|برف|هواشناسی|سرما(?!یه)|سیلاب/, 1],
+  [/حریق|آتش.?سوزی|طعمه.?ی? آتش|شعله.?ور/, 2],
   [/میلاد|مسجد|مذهبی|مراسم|میراث/, 3],
   [/گفت.?و.?گو|مصاحبه|نشست خبری/, 4],
   [/مدرسه|مدارس|معلم|دانش.?آموز|آموزش|دانشگاه/, 5],
@@ -25,7 +25,7 @@ const subjects: [RegExp, number][] = [
   [/یادداشت|سرمقاله|بیانیه/, 11],
 ];
 function panelFor(a: Article) {
-  const match=subjects.find(([pattern])=>pattern.test(a.title.fa));
+  const match=subjects.find(([pattern])=>pattern.test(a.title.fa.replace(/ي/g,'ی').replace(/ك/g,'ک')));
   if(match)return match[1];
   const options = {
     sarduiyeh:[9,7], agriculture:[6,9], weather:[1], culture:[3,11],
@@ -36,11 +36,16 @@ function panelFor(a: Article) {
   return options[seed%options.length];
 }
 
-function Cover({article:a,locale}:Pick<MagazineCardProps,'article'|'locale'>) {
-  const [failed,setFailed]=useState('');
-  if (hasRealEditorialPhoto(a) && failed!==a.coverImage) {
-    return <img loading="lazy" decoding="async" referrerPolicy="no-referrer"
-      alt="" src={a.coverImage} onError={()=>setFailed(a.coverImage)}/>;
+export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardProps,'article'|'locale'> & {priority?:boolean}) {
+  const [failed,setFailed]=useState<string[]>([]);
+  const photo=[a.coverImage,...(a.gallery??[])].find(url=>
+    !isPlaceholderCoverUrl(url) && !failed.includes(url)
+  );
+  if (photo) {
+    return <img key={photo} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
+      decoding="async" referrerPolicy="no-referrer" alt="" src={photo}
+      className={priority?'pg-hero-photo':undefined}
+      onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
   const tile=panelFor(a);
   return <>
@@ -66,7 +71,7 @@ function NewsCard({article:a,locale:l,isBookmarked,isSaved,onOpenArticle,onOpen,
   return <article className={'folio folio-'+variant+' '+className}>
     <a className="folio-link" href={'/news/'+encodeURIComponent(a.slug)} onClick={follow}>
       <div className="folio-media">
-        <Cover article={a} locale={l}/>
+        <NewsCover key={a.id} article={a} locale={l}/>
         {(a.videoUrl || (a.gallery?.length??0)>1) && <span className="folio-kind">
           {a.videoUrl?<Play size={16}/>:<Images size={16}/>}
           <span className="sr-only">{a.videoUrl?(fa?'ویدیو':'Video'):(fa?'گالری':'Gallery')}</span>

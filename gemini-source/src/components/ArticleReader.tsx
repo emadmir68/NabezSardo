@@ -21,6 +21,7 @@ import {
   getRegionLabel,
   hasRealEditorialPhoto,
 } from '../utils/formatters';
+import { NewsCover } from './MagazineCards';
 import { EditorialImage } from './EditorialImage';
 
 interface ArticleReaderProps {
@@ -554,20 +555,9 @@ export function ArticleReader({
                       onClick={() => onSelectRelated(rel)}
                       className="relative z-10 w-full text-start p-4 sm:p-5 flex items-center gap-4 cursor-pointer"
                     >
-                      {hasRealEditorialPhoto(rel) ? (
-                        <div className="relative w-18 h-18 rounded-xl overflow-hidden shrink-0 bg-[#0B0F18] border border-[#D9CEBA]/50 dark:border-[#252E42]">
-                          <EditorialImage
-                            src={rel.coverImage}
-                            alt={rel.title[locale]}
-                            className="magazine-media-img w-full h-full object-cover"
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-11 h-11 rounded-xl shrink-0 bg-[#EFE7D8] dark:bg-[#171E30] border border-[#D9CEBA] dark:border-[#252E42] flex items-center justify-center" aria-hidden="true">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#8F6321] dark:bg-[#ECC983]" />
-                        </div>
-                      )}
-
+                      <span className="folio-mini">
+                        <NewsCover article={rel} locale={locale}/>
+                      </span>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="text-[11px] text-[#5B5246] dark:text-[#A3ADBF] flex items-center gap-1.5">
                           <span className="font-bold text-[#8F6321] dark:text-[#ECC983]">
@@ -599,3 +589,4 @@ export function ArticleReader({
     </article>
   );
 }
+

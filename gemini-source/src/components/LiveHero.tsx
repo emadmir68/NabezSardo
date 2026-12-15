@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkle, ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Pause, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Article, BreakingWireConfig, Locale } from '../types/news';
-import { resolveArticleCoverImage, cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel, hasRealEditorialPhoto } from '../utils/formatters';
-import { EditorialImage } from './EditorialImage';
+import { cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel } from '../utils/formatters';
+import { NewsCover } from './MagazineCards';
 
 interface LiveHeroProps {
   slides: Article[]; breakingArticles: Article[]; breakingWire?: BreakingWireConfig|null;
@@ -27,7 +27,6 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
   const Arrow=fa?ArrowLeft:ArrowRight;
   if(!a)return <section className="pg-hero-wrap"><div className="pg-hero-empty"><h1>{fa?'نبض ساردو':'Nabz Sardo'}</h1><p>{fa?'رسانه مستقل خبری و تحلیلی جنوب کرمان':'Independent newsroom of South Kerman'}</p></div></section>;
   const saved=bookmarkedIds.includes(a.id);
-  const image=resolveArticleCoverImage(a);
   const open=(e:React.MouseEvent<HTMLAnchorElement>)=>{
     if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&e.button===0){
       e.preventDefault();
@@ -38,11 +37,10 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
   const deck=cleanEditorialDeck(a.title[l],a.deck[l],220);
   return <section className="pg-hero-wrap" aria-label={fa?'گزیده تحریریه':'Editorial highlights'}>
     {wireText&&!placeholderWire&&<div className="pg-wire"><span className={urgent?'pg-urgent':''}><i/>{wire?.label||(urgent?(fa?'خبر فوری':'Breaking'):(fa?'نبض خبر':'News desk'))}</span>{wireArticle&&!wire?<button type="button" onClick={()=>onOpenArticle(wireArticle)}>{wireText}</button>:<p>{wireText}</p>}</div>}
-    <div className={"pg-hero pg-hero-v2 "+(image?"pg-hero-has-photo":"pg-hero-no-photo")} onTouchStart={e=>{touch.current=e.touches[0]?.clientX??null;}} onTouchEnd={e=>{if(touch.current===null)return;const delta=(e.changedTouches[0]?.clientX??touch.current)-touch.current;touch.current=null;if(Math.abs(delta)>50)setIndex(i=>(i+(delta>0?(fa?1:-1):(fa?-1:1))+count)%count);}} onPointerEnter={()=>setEngaged(true)} onPointerLeave={()=>setEngaged(false)} onFocusCapture={()=>setEngaged(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setEngaged(false);}}>
+    <div className="pg-hero pg-hero-v2" onTouchStart={e=>{touch.current=e.touches[0]?.clientX??null;}} onTouchEnd={e=>{if(touch.current===null)return;const delta=(e.changedTouches[0]?.clientX??touch.current)-touch.current;touch.current=null;if(Math.abs(delta)>50)setIndex(i=>(i+(delta>0?(fa?1:-1):(fa?-1:1))+count)%count);}} onPointerEnter={()=>setEngaged(true)} onPointerLeave={()=>setEngaged(false)} onFocusCapture={()=>setEngaged(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setEngaged(false);}}>
       <a className="pg-hero-image" href={href} onClick={open} aria-hidden="true" tabIndex={-1}>
-        <EditorialImage key={a.id} src={image} alt="" className="pg-hero-photo" priority/>
+        <NewsCover key={a.id} article={a} locale={l} priority/>
         <span className="pg-hero-gradient"/>
-        {!hasRealEditorialPhoto(a)&&<span className="aurum-caption">{fa?'تصویر آرشیوی':'File image'}</span>}
       </a>
       <div className="pg-hero-copy" key={a.id}>
         <div className="aurum-selection"><Sparkle size={16} fill="currentColor"/>{fa?'گزیده تحریریه':'Editor’s selection'}</div>

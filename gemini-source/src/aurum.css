@@ -96,7 +96,7 @@
 .aurum .pg-hero-actions {order:5;gap:12px;align-items:center;margin-top:8px}
 .aurum .pg-hero-actions .pg-primary {padding:11px 20px;font-size:14px;gap:18px}
 .aurum .pg-hero-actions .pg-icon {border-color:var(--pg-edge)}
-.aurum .pg-hero-controls,.aurum-caption,.folio-save,.folio-kind,.folio-label {
+.aurum .pg-hero-controls,.aurum .pg-hero-image .folio-label,.folio-save,.folio-kind,.folio-label {
   position:absolute;border:1px solid #ffffff50;background:#0b112499;color:white;
   backdrop-filter:blur(18px);box-shadow:inset 0 1px #fff2;
 }
@@ -104,7 +104,7 @@
 .aurum .pg-hero-controls .pg-icon {color:white;min-width:34px;min-height:34px;padding:4px}
 .aurum .pg-dots button:after {background:#fff}
 .aurum .pg-dots button[aria-pressed=true]:after {background:#f6cb84}
-.aurum-caption {top:14px;inset-inline-start:14px;padding:4px 10px;font-size:11px;border-radius:8px}
+.aurum .pg-hero-image .folio-label {top:14px;inset-inline-start:14px;padding:4px 10px;font-size:11px;border-radius:8px}
 .aurum .pg-frontpage section>div[aria-hidden] {display:none}
 .desk-heading {margin:30px 0 18px;gap:18px}
 .desk-heading h2 {font-size:clamp(21px,2vw,29px);font-weight:900}
@@ -186,7 +186,7 @@
   .aurum .pg-hero-actions .pg-primary {font-size:13px;padding:8px 14px}
   .aurum .pg-hero-controls {inset-inline-end:15px;bottom:auto;top:15px;padding:2px;gap:1px}
   .aurum .pg-dots button {width:14px}
-  .aurum-caption {bottom:10px;top:auto;inset-inline-start:10px}
+  .aurum .pg-hero-image .folio-label {bottom:10px;top:auto;inset-inline-start:10px}
   .desk-heading {gap:8px;margin:18px 0 10px}
   .desk-heading button {font-size:12px;gap:5px}
   .desk-heading h2 {font-size:20px}
@@ -220,4 +220,13 @@
 @media(max-width:650px){
   .folio:is(.folio-row,.folio-feature) .folio-text {padding:8px}
   .folio:is(.folio-row,.folio-feature) .folio-meta {padding-inline-end:39px}
+}
+
+.aurum .pg-hero-image,.folio-mini {container-type:size}
+.aurum .pg-hero-image .folio-label {z-index:1;bottom:auto}
+.folio-mini {position:relative;display:block;width:76px;height:68px;flex:none;border-radius:12px;overflow:hidden}
+.folio-mini img {height:100%;width:100%;object-fit:cover}
+.folio-mini .folio-label {padding:1px 4px;bottom:3px;inset-inline-start:3px;font-size:9px}
+@media(max-width:760px){
+  .aurum .pg-hero-image .folio-label {bottom:10px;top:auto}
 }
