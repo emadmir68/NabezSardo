@@ -158,7 +158,7 @@ function pushBrowserPath(path: string) {
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() =>
-    loadJson<ThemeMode>(STORAGE_KEYS.theme, 'dark')
+    loadJson<ThemeMode>(STORAGE_KEYS.theme, 'light')
   );
   const [locale, setLocale] = useState<Locale>(() =>
     loadJson<Locale>(STORAGE_KEYS.locale, 'fa')
@@ -693,10 +693,12 @@ export default function App() {
   const effectiveView: ActiveView =
     activeView === 'studio' && !adminToken ? 'admin-login' : activeView;
 
+  const front = !activeArticle && effectiveView === 'home';
   const adminSurface=!activeArticle&&(effectiveView==='studio'||effectiveView==='admin-login');
   return (
-    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':'pg-site'}`}>
+    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':front?'pg-site violet':'pg-site'}`}>
       {!adminSurface&&<TopBar
+        front={front}
         latestArticles={publishedArticles}
         onOpenArticle={handleOpenArticle}
         activeView={effectiveView}
@@ -846,6 +848,8 @@ export default function App() {
           <>
             {effectiveView === 'home' && (
               <LiveHero
+                articles={publishedArticles}
+                onArchive={() => handleNavigate('archive')}
                 slides={heroSlides}
                 breakingArticles={breakingArticles}
                 breakingWire={breakingWire}

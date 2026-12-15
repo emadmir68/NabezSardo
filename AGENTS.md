@@ -69,3 +69,6 @@ Run `npm test`; its approved-behavior checks are a deployment gate. Inspect the 
 ## Owner-requested premium glass redesign — 2026-12-15
 - Replace active Gemini news cards with one glass card system, including compact row and feature layouts. Replace the header and hero; remove duplicate legacy showcase sections from the active homepage. Keep Persian typography readable and article prose justified at comfortable widths; narrow phones use natural right alignment to avoid large gaps.
 - Preserve publishing, storage, backup, administration and sharing integrations. SEO and infrastructure work are separate. Do not deploy before visual and build checks.
+
+## Violet homepage — 2026-12-15
+The owner selected the third homepage concept. On the Gemini homepage use the violet wordmark, topic stories, asymmetric lead grid, latest headlines, conditional video row and mobile dock. Keep the existing editorial selection, article reader, archive, theme switch and admin flows. Verify long headlines, absent video, keyboard story navigation and 320–1440px widths. Deployment checks still apply.
