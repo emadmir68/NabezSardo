@@ -446,12 +446,6 @@ function resetPublicDbCache(){
 async function getPublicSnapshot(){
   const nowMs=Date.now();
   if(publicDbCache.db&&nowMs-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return publicDbCache;
-  if(publicSnapshotInFlight)return publicSnapshotInFlight;
-  const promise=refreshPublicSnapshot();publicSnapshotInFlight=promise;
-  try{return await promise;}finally{if(publicSnapshotInFlight===promise)publicSnapshotInFlight=null;}
-}
-let publicSnapshotInFlight=null;
-async function refreshPublicSnapshot(){
   await ensureTrafficSchema();
   const [text,viewRows]=await Promise.all([
     getState("db"),
@@ -2194,10 +2188,6 @@ export default {
     if (p === "/__sync/push" && request.method === "POST") return syncPush(request);
     if (p === "/__migration/export" && request.method === "GET") return exportBackup(request);
     if (p === "/__sync/status" && request.method === "GET") return Response.json(await publicSyncStatus());
-    if(p==="/api/monitor-health"&&request.method==="GET"){
-      const db=safeJson(await getState("db"),{}),m=db.newsMonitor||{},s=m.settings||{},r=m.lastRunResult||null;
-      return Response.json({enabled:s.enabled===true,autoPublish:s.autoPublish===true,intervalMinutes:s.intervalMinutes||null,maxPerHour:s.maxPerHour||null,maxAgeHours:s.maxAgeHours||null,lastRunAt:m.lastRunAt||null,lastSuccessAt:m.lastSuccessAt||null,lastRunResult:r?{ok:r.ok,discovered:r.discovered,queued:r.queued,filtered:r.filtered,duplicates:r.duplicates,stale:r.stale,errors:r.errors,published:r.published,successfulSources:r.successfulSources,sourceErrors:r.sourceErrors}:null,sources:(m.sources||[]).filter(x=>x.enabled).map(x=>({id:x.id,lastCheckedAt:x.lastCheckedAt||null,lastSuccessAt:x.lastSuccessAt||null,lastDiscovered:x.lastDiscovered||0,hasError:Boolean(x.lastError)}))},{headers:{"cache-control":"no-store","x-robots-tag":"noindex"}});
-    }
     if (p === "/api/live-stats" && request.method === "GET") {
       const stats=await trafficSnapshotFast();
       return Response.json({totalPageViews:stats.totalPageViews,todayPageViews:stats.today.pageViews,updatedAt:stats.updatedAt},{headers:{"cache-control":"no-store","x-nabzesardo-runtime":"cloudflare-fast-stats-v1"}});
