@@ -40,6 +40,9 @@ jobs:
           npx --yes wrangler@4.102.0 deploy --config wrangler.glass-preview.toml
       - name: Confirm preview is available and noindex
         run: |
-          curl -fsS --retry 5 --retry-delay 3 https://nabzesardo-premium-glass-preview.emadmir1368.workers.dev/ -o /tmp/preview.html
+          SITE=https://nabzesardo-premium-glass-preview.emadmir1368.workers.dev
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 3 -D /tmp/preview-headers.txt "$SITE/" -o /tmp/preview.html
           grep -q '<div id="root"></div>' /tmp/preview.html
-          curl -fsSI https://nabzesardo-premium-glass-preview.emadmir1368.workers.dev/ | grep -i 'x-robots-tag:.*noindex'
+          grep -i 'x-robots-tag:.*noindex' /tmp/preview-headers.txt
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$SITE/api/gemini/articles?summary=1" -o /tmp/preview-articles.json
+          node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/preview-articles.json","utf8"));if(!Array.isArray(j.articles)||!j.articles.length)process.exit(1);console.log("Public stories:",j.articles.length)'

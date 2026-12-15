@@ -12,5 +12,6 @@ export default {async fetch(request,env){
    return new Response(upstream.body,{status:upstream.status,headers:h});
  }
  if(p.startsWith('/api/')||p.startsWith('/admin')||p==='/studio')return new Response('Read-only preview',{status:403,headers});
- const asset=await env.ASSETS.fetch(request);const h=new Headers(asset.headers);h.set('x-robots-tag',headers['x-robots-tag']);h.set('cache-control','no-store');return new Response(asset.body,{status:asset.status,headers:h});
+ const assetRequest=request.method==='HEAD'?new Request(url.toString(),{method:'GET',headers:request.headers}):request;
+ const asset=await env.ASSETS.fetch(assetRequest);const h=new Headers(asset.headers);h.set('x-robots-tag',headers['x-robots-tag']);h.set('cache-control','no-store');return new Response(request.method==='HEAD'?null:asset.body,{status:asset.status,headers:h});
 }};
