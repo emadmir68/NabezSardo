@@ -12,7 +12,12 @@ export function paragraphsForStory(title,lead,body) {
   const deck=clean(lead);
   const teaser=normalized(deck).replace(/(…|\.{3})$/u,'').trim();
   const start=normalized(paragraphs.slice(0,4).join(' '));
-  if(teaser && teaser!==normalized(head) && !start.startsWith(teaser) &&
+  // Some wire sources prepend a desk name or byline before the actual lead.
+  const comparable=s=>s.replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const intro=comparable(start), excerpt=comparable(teaser);
+  const position=intro.indexOf(excerpt);
+  const inIntro=excerpt.length>=24 && position>=0 && position<=180;
+  if(teaser && teaser!==normalized(head) && !inIntro && !start.startsWith(teaser) &&
       !(start && teaser.startsWith(start) && deck.endsWith('…')))paragraphs.unshift(deck);
   return paragraphs;
 }

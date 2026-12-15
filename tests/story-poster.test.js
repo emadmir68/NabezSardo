@@ -68,3 +68,10 @@ test('Studio fetches missing article text, numbers slides and supports saving th
   assert.match(s,/go\(page-1\)/);
   assert.match(src('utils/storyPoster.ts'),/String\(page\+1\).padStart/);
 });
+
+test('A source desk name before the lead does not cause a duplicate summary',async()=>{
+  const {paragraphsForStory}=await import('../gemini-source/src/utils/storyPages.mjs');
+  const lead='نگرانی‌ها درباره هوش مصنوعی به سراسر جهان نفوذ کرده است.';
+  const source=['فناوری اطلاعات و ارتباطات نگرانی ها درباره هوش مصنوعی به سراسر جهان نفوذ کرده است. گزارش کامل'];
+  assert.deepEqual(paragraphsForStory('تیتر خبر',lead,source),source);
+});

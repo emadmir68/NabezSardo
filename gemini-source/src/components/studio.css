@@ -60,3 +60,5 @@ dialog.story-studio {color-scheme:dark;position:fixed;inset:0;margin:auto;paddin
  .story-sequence .story-option canvas {height:clamp(52px,8dvh,74px)}
  .story-sequence .story-operations p {margin-bottom:6px}
 }
+
+.story-sequence .story-tools .story-main:first-child:nth-last-child(3)+button {grid-column:1/-1}
