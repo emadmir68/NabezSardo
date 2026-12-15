@@ -253,14 +253,24 @@ export default function App() {
   useEffect(() => {
     if(isAdminRoute)return;
     let active = true;
-    fetchLiveArticles({ summary: true }).then((res) => {
-      if (!active) return;
+    const refresh = (initial=false) => fetchLiveArticles({ summary: true }).then((res) => {
+      if (!active || (!initial && window.location.pathname !== '/')) return;
       const cleanFeed = (res?.articles || []).filter(
         (item) => checkEditorialPolicy([item.title.fa, item.deck.fa]).allowed
       );
       if(res){setArticles(prev=>{const full=new Map(prev.filter(a=>!a._summaryOnly).map(a=>[a.id,a]));return cleanFeed.map(a=>{const old=full.get(a.id);return old&&old.updatedAt===a.updatedAt?{...a,body:old.body,_summaryOnly:false}:a;});});setDataSource('worker-d1');}
-      if (!res) pushToast('دریافت اخبار واقعی ممکن نشد؛ اخبار نمونه نمایش داده نمی‌شوند.', 'warning');
+      if (initial && !res) pushToast('دریافت اخبار واقعی ممکن نشد؛ اخبار نمونه نمایش داده نمی‌شوند.', 'warning');
     });
+    void refresh(true);
+    let timer:number;
+    const schedule=()=>{
+      if(!active)return;
+      timer=window.setTimeout(async()=>{
+        if(document.visibilityState==='visible' && window.location.pathname==='/') await refresh();
+        schedule();
+      },60000);
+    };
+    schedule();
     fetchPublicConfig().then((cfg) => {
       if (!active || !cfg) return;
       if (cfg.breaking) setBreakingWire(cfg.breaking);
@@ -270,6 +280,7 @@ export default function App() {
     });
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [isAdminRoute]);
 
@@ -695,7 +706,7 @@ export default function App() {
 
   const adminSurface=!activeArticle&&(effectiveView==='studio'||effectiveView==='admin-login');
   return (
-    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':'pg-site'}`}>
+    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':activeView==='home'&&!activeArticle?'pg-site aurum':'pg-site'}`}>
       {!adminSurface&&<TopBar
         latestArticles={publishedArticles}
         onOpenArticle={handleOpenArticle}

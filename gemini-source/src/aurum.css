@@ -1,0 +1,107 @@
+/* Homepage palette. The reader and the studio keep their own surfaces. */
+.pg-site.aurum {
+  --ns-bg:#eff2ed; --ns-ink:#102e31; --ns-muted:#465a59; --ns-gold:#80531a;
+  --ns-border:#284c4930; --ns-surface:#ffffffb8;
+  --pg-accent:var(--ns-gold); --pg-ink:var(--ns-ink); --pg-muted:var(--ns-muted);
+  --pg-edge:var(--ns-border); --pg-surface:var(--ns-surface);
+  --pg-shadow:0 12px 32px #042c320e,inset 0 1px #ffffff90;
+  color:var(--ns-ink);
+  background:radial-gradient(ellipse at 14% 12%,#f6dfbd,transparent 45%),linear-gradient(130deg,#d9eae7,#f8f6f1) fixed;
+}
+.dark .pg-site.aurum {
+  --ns-bg:#071317; --ns-ink:#faf6ed; --ns-muted:#bad0d0; --ns-gold:#f3cf92;
+  --ns-border:#cdf7ed30; --ns-surface:#17343586;
+  --pg-shadow:0 16px 38px #0003,inset 0 1px #fff2;
+  background:radial-gradient(ellipse at 95% 23%,#18474b,transparent 52%) fixed,
+    radial-gradient(ellipse at 3% 56%,#493722aa,transparent 47%) fixed,#071317;
+}
+.aurum .pg-live-header {background:linear-gradient(var(--ns-bg),transparent);padding-bottom:0}
+.aurum .pg-header,.aurum .pg-ticker,.aurum .pg-edition {max-width:1300px}
+.aurum .pg-header,.aurum .pg-hero-rail button,.aurum .pg-card {
+  background:linear-gradient(135deg,#fff1,transparent 62%),var(--pg-surface);
+  border:1px solid var(--pg-edge);box-shadow:var(--pg-shadow);
+  backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);
+}
+.aurum .pg-header {padding:10px 20px;border-radius:22px}
+.aurum .pg-header-compact .pg-header {padding-block:6px;background:color-mix(in srgb,var(--ns-bg) 85%,transparent)}
+.aurum .pg-nav a {font-size:14px;color:var(--ns-ink)}
+.aurum .pg-nav a[aria-current=page]{color:var(--ns-gold);background:transparent;box-shadow:inset 0 -2px var(--ns-gold);border-radius:0}
+.aurum .pg-primary {border-radius:32px;background:linear-gradient(110deg,#f9e6ba,#d8b073);color:#182321;box-shadow:inset 0 1px #fffa,0 6px 24px #cea25d20}
+.aurum .pg-icon {border-radius:50%;background:#ffffff08}
+.aurum .pg-ticker {background:color-mix(in srgb,var(--ns-bg) 84%,transparent);backdrop-filter:blur(18px);border:0;border-radius:12px;padding:3px 16px;font-size:13px}
+.aurum .pg-ticker-label {color:var(--ns-gold)}
+.ticker-pause {padding:8px;cursor:pointer;flex:none}
+.aurum .pg-hero-wrap {margin-top:14px}
+.aurum .pg-hero-v2 {
+  --pg-ink:#fffaf0;--pg-accent:#f6d79d;--pg-muted:#e0eae8;
+  display:flex;align-items:center;min-height:clamp(460px,38vw,580px);
+  background:linear-gradient(130deg,#193537,#09191c);border:1px solid #fff4;border-radius:30px;
+  box-shadow:0 25px 60px #02181d38;overflow:hidden;
+}
+.aurum .pg-hero-image {position:absolute;inset:0;display:block;background:transparent}
+.aurum .pg-hero-photo {object-position:50% 48%}
+.aurum .pg-hero-gradient {position:absolute;inset:0;background:linear-gradient(270deg,#04171af7 0%,#07191cd9 29%,#061a1d70 51%,transparent 77%),linear-gradient(0deg,#00131599,transparent 38%)}
+[dir=ltr] .aurum .pg-hero-gradient {transform:scaleX(-1)}
+.aurum .pg-hero-copy {position:relative;background:none;width:53%;padding:clamp(30px,4vw,68px);gap:13px;pointer-events:none}
+.aurum .pg-hero-copy :is(a,button) {pointer-events:auto}
+.aurum .pg-hero h1 {font-size:clamp(32px,3.55vw,56px);font-weight:860;line-height:1.52;text-shadow:0 3px 18px #0004}
+.aurum .pg-hero h1 a,.aurum .pg-hero-copy p,.aurum .pg-hero-rail strong,.aurum .pg-kicker {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
+}
+.aurum .pg-hero h1 a {-webkit-line-clamp:3}
+.aurum .pg-kicker {-webkit-line-clamp:1}
+.aurum .pg-hero-copy p {font-size:16px;line-height:2;text-shadow:0 1px 5px #0008}
+.aurum-selection {display:flex;align-items:center;gap:12px;color:var(--pg-accent);font-weight:800;font-size:15px}
+.aurum-selection i {width:42px;height:1px;background:currentColor}
+.aurum .pg-hero-eyebrow {font-size:13px}
+.aurum .pg-hero-eyebrow span:first-child {color:inherit;border-inline-end:1px solid #fff6;padding-inline-end:12px}
+.aurum .pg-hero-actions {margin-top:6px;gap:12px}
+.aurum .pg-hero-actions .pg-primary {padding:13px 23px;font-size:14px}
+.aurum .pg-hero .pg-icon {color:white;border-color:#fff4;background:#fff1}
+.aurum .pg-hero-controls,.aurum-caption {
+  position:absolute;inset-inline-end:28px;bottom:28px;border:1px solid #ffffff50;border-radius:40px;
+  padding:6px;background:#06151785;backdrop-filter:blur(18px);box-shadow:inset 0 1px #fff2;
+}
+.aurum-caption {bottom:auto;top:24px;padding:5px 12px;font-size:11px;color:white}
+.aurum .pg-hero-controls .pg-icon {border:none;background:none;min-width:36px;min-height:36px;padding:6px}
+.aurum .pg-dots button:after {inset:13px 2px}
+.aurum .pg-hero-rail {gap:16px;margin-top:18px}
+.aurum .pg-hero-rail button {
+  grid-template-columns:clamp(76px,7vw,108px) minmax(0,1fr) 20px;
+  grid-template-rows:auto auto;align-content:center;column-gap:14px;
+  padding:12px;border-radius:21px;transition:border-color .2s,background-color .2s;
+}
+.aurum .pg-hero-rail .aurum-thumb {grid-row:1/3;align-self:center;width:100%;height:88px;border-radius:14px;object-fit:cover}
+.aurum .pg-hero-rail button>span {grid-column:2;align-self:end;font-size:12px}
+.aurum .pg-hero-rail strong {grid-column:2;font-size:16px;line-height:1.65;align-self:start}
+.aurum .pg-hero-rail button>svg {grid-column:3;grid-row:1/3}
+.aurum .pg-hero-rail button:hover,.aurum .pg-card:hover {border-color:var(--pg-accent)}
+.aurum :focus-visible {outline:2px solid var(--pg-accent);outline-offset:-3px}
+.aurum .pg-hero-rail .pg-image-fallback span {display:none}
+@media(max-width:1000px){
+  .aurum .pg-hero-copy {width:62%;padding:32px}
+  .aurum .pg-hero-rail {display:flex;overflow:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
+  .aurum .pg-hero-rail button {flex:1 0 290px;scroll-snap-align:start}
+}
+@media(max-width:760px){
+  .aurum .pg-live-header {padding-inline:10px}
+  .aurum .pg-header {padding:9px;gap:4px;border-radius:16px}
+  .aurum .pg-header-tools,.aurum .pg-ticker {gap:4px}
+  .aurum .pg-ticker {font-size:11px;padding:2px 6px}
+  .aurum .pg-hero-wrap {padding-inline:10px;margin-top:8px}
+  .aurum .pg-hero-v2 {min-height:0;border-radius:23px;align-items:end;padding-top:clamp(190px,52vw,310px)}
+  .aurum .pg-hero-image {min-height:0;aspect-ratio:auto;height:100%}
+  .aurum .pg-hero-photo {height:70%;object-position:center}
+  .aurum .pg-hero-gradient {background:linear-gradient(0deg,#081b1f 31%,#071a1ed9 43%,transparent 68%)}
+  .aurum .pg-hero-copy {width:100%;padding:18px;gap:8px;background:linear-gradient(130deg,#ffffff10,#fff0);border-top:1px solid #fff3;backdrop-filter:blur(15px)}
+  .aurum .pg-hero h1 {font-size:clamp(24px,6.6vw,34px)}
+  .aurum .pg-hero-copy p {font-size:14px}
+  .aurum .pg-hero-actions .pg-primary {padding:10px 16px}
+  .aurum .pg-hero-controls {inset-inline-end:12px;bottom:auto;top:12px;gap:2px;padding:2px}
+  .aurum .pg-dots button {width:16px}
+  .aurum-caption {top:clamp(155px,calc(52vw - 35px),275px);bottom:auto;inset-inline-end:12px;padding:3px 6px;font-size:10px}
+  .aurum .pg-hero-rail {gap:10px;margin-top:12px}
+  .aurum .pg-hero-rail button {flex-basis:min(85vw,340px);border-radius:17px;padding:9px;column-gap:9px}
+  .aurum .pg-hero-rail strong {font-size:14px}
+  .aurum .pg-hero-rail .aurum-thumb {height:72px}
+}
