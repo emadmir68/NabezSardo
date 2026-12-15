@@ -1,3 +1,4 @@
+import { StoryButton } from './StoryButton';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -275,6 +276,7 @@ export function ArticleReader({
                 )}
                 <span>{locale === 'fa' ? 'اشتراک' : 'Share'}</span>
               </button>
+              <StoryButton article={article} locale={locale}/>
             </div>
           </div>
 
@@ -450,6 +452,7 @@ export function ArticleReader({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
+                <StoryButton article={article} locale={locale}/>
                 <button type="button" onClick={handleShare} className="btn-luxury-ink !text-xs">
                   {copiedLink ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
                   <span>{locale === 'fa' ? 'کپی لینک کوتاه' : 'Copy Short Link'}</span>

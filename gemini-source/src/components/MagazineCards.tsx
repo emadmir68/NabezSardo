@@ -1,3 +1,4 @@
+import { StoryButton } from './StoryButton';
 import { useState, type MouseEvent } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Bookmark, BookmarkCheck, Play, Images, MapPin } from 'lucide-react';
 import type { Article, Locale } from '../types/news';
@@ -72,6 +73,7 @@ function NewsCard({article:a,locale:l,isBookmarked,isSaved,onOpenArticle,onOpen,
     {onToggleBookmark&&<button type="button" className="folio-save" aria-pressed={saved}
       aria-label={(saved?(fa?'حذف نشان خبر':'Remove bookmark'):(fa?'نشان کردن خبر':'Bookmark story'))+' '+title}
       onClick={()=>onToggleBookmark(a.id)}>{saved?<BookmarkCheck size={18}/>:<Bookmark size={18}/>}</button>}
+    <StoryButton article={a} locale={l} position="card"/>
   </article>;
 }
 export const MagazineArticleCard=(p:MagazineCardProps)=><NewsCard {...p}/>;

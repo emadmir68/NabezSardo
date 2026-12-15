@@ -1,0 +1,46 @@
+dialog.story-studio {color-scheme:dark;position:fixed;inset:0;margin:auto;padding:0;width:min(820px,96vw);max-width:100%;max-height:96vh;max-height:96dvh;background:#101a2b;color:#f8f6f1;border:1px solid #ffffff30;border-radius:26px;box-shadow:0 40px 90px #0008;font:500 14px/1.65 Vazirmatn,Arial,sans-serif;overscroll-behavior:contain}
+.story-studio::backdrop {background:#060a14d9;backdrop-filter:blur(12px)}
+.story-shell {display:grid;grid-template-columns:1fr minmax(0,44%);grid-template-areas:'bar preview' 'choices preview' 'tools preview';align-items:center;gap:22px 32px;padding:24px;background:radial-gradient(ellipse at 92% 10%,#23324c,transparent 58%)}
+.story-studio button {color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.55;border:none;background:none;min-width:0;padding:0;font:inherit}
+.story-studio button:focus-visible {outline:3px solid #f6cf90;outline-offset:3px}
+.story-studio button:disabled {opacity:.5;cursor:progress}
+.story-bar,.story-picks>div:first-child,.story-bar h2 {display:flex;justify-content:space-between;align-items:center;gap:9px}
+.story-bar {grid-area:bar;align-self:start}
+.story-bar h2 {font-size:21px;font-weight:800;margin:0}
+.story-bar h2 svg,.story-picks b {color:#ebc688}
+.story-bar button {border-radius:50%;border:1px solid #ffffff33;background:#ffffff0b;width:39px;height:39px}
+.story-display {grid-area:preview;position:relative;display:grid;place-items:center}
+.story-display canvas {width:auto;height:min(74dvh,590px);max-width:100%;aspect-ratio:9/16;border-radius:16px;background:#0a101d;box-shadow:0 0 0 1px #ffffff38,0 10px 24px #0004}
+.story-display span {position:absolute;font-size:13px}
+.story-picks {grid-area:choices}
+.story-picks b {font:500 12px monospace;letter-spacing:1px}
+.story-layouts {margin-top:13px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.story-layouts .story-option {position:relative;display:grid;justify-items:center;justify-content:stretch;font-size:12px;color:#cad3e2}
+.story-option canvas {width:100%;height:auto;aspect-ratio:9/16;max-height:115px;border-radius:8px;box-shadow:0 0 0 1px #ffffff26;background:#0a101d}
+.story-option[aria-pressed=true] canvas {outline:2px solid #f4cd8a;outline-offset:2px}
+.story-option[aria-pressed=true] span {color:#ffdc9e;font-weight:800}
+.story-option i {position:absolute;top:3px;inset-inline-start:3px;display:grid;place-items:center;width:18px;height:18px;background:#ffdc9e;color:#152237;border-radius:50%}
+.story-operations {grid-area:tools;align-self:end}
+.story-operations p {margin:0 0 14px;font-size:14px;color:#d9e3ef;line-height:1.9}
+.story-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.story-tools button {border-radius:14px;background:#ffffff0c;min-height:47px;font-weight:700;border:1px solid #ffffff25}
+.story-tools .story-main {grid-column:1/-1;background:linear-gradient(115deg,#7239bd,#b92968 65%,#a83f25);color:white;font-size:16px}
+.story-tools button:hover,.story-bar button:hover {filter:brightness(1.16);border-color:#ffffff80}
+.story-operations input {width:100%;margin-top:7px;padding:5px;border:1px solid #8595af}
+@media(max-width:720px){
+ dialog.story-studio {width:min(450px,96vw);border-radius:19px}
+ .story-shell {display:flex;flex-direction:column;padding:14px;gap:13px;align-items:stretch}
+ .story-bar,.story-operations {align-self:stretch}
+ .story-bar h2 {font-size:18px}
+ .story-display canvas {height:clamp(220px,calc(93dvh - 370px),480px);border-radius:11px}
+ .story-picks>div:first-child {display:none}
+ .story-layouts {margin:0}
+ .story-layouts .story-option {justify-items:center;gap:4px}
+ .story-option canvas {width:auto;height:clamp(54px,9dvh,85px);max-width:100%}
+ .story-operations p {font-size:12px;margin:0 0 10px;text-align:center;line-height:1.7}
+ .story-tools {gap:7px}
+ .story-tools button {min-height:44px;font-size:13px;border-radius:11px;gap:5px}
+ .story-tools .story-main {font-size:15px}
+}
+
+.story-tools .story-main:first-child:nth-last-child(2)+button {grid-column:1/-1}

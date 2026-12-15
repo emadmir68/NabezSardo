@@ -80,3 +80,6 @@ For all public story cards, including the lead and related/search thumbnails, tr
 
 ## Automatic news illustrations
 The primary maintenance job generates a labelled symbolic illustration from a published headline and deck when no genuine cover or gallery exists. Keep generated art separate from editorial fields and social distribution. Retain the daily inference cap, deduplication and immediate topic art during generation or outages. Never run inference on reader requests.
+
+## Instagram Story posters
+Keep the story creator on the live lead, cards and article reader alongside existing sharing controls. Preserve five 1080 × 1920 layouts, labelled illustrative sources, local file export, explicit user-initiated file sharing and link copy. Check long Persian headlines, mobile layout and fallback download before release.

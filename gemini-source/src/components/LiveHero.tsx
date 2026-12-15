@@ -1,3 +1,4 @@
+import { StoryButton } from './StoryButton';
 import { useEffect, useRef, useState } from 'react';
 import { Sparkle, ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Pause, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Article, BreakingWireConfig, Locale } from '../types/news';
@@ -16,7 +17,7 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
   const fa=l==='fa', count=slides.length, current=count?index%count:0, a=slides[current];
   useEffect(()=>{
     if(!playing||engaged||count<2||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const id=window.setInterval(()=>setIndex(i=>(i+1)%count),7800);
+    const id=window.setInterval(()=>{if(!document.querySelector('dialog[open]'))setIndex(i=>(i+1)%count)},7800);
     return ()=>window.clearInterval(id);
   },[playing,engaged,count]);
   const wire=breakingWire?.enabled&&breakingWire.kind!=='off'?breakingWire:null;
@@ -47,7 +48,7 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
         <div className="pg-hero-eyebrow"><span>{getCategoryLabel(a.category,l)}</span><span>{getRegionLabel(a.region,l)}</span><time dateTime={a.publishedAt}>{formatShortDate(a.publishedAt,l)}</time></div>
         {a.kicker&&<div className="pg-kicker">{a.kicker}</div>}
         <h1><a href={href} onClick={open}>{a.title[l]}</a></h1>{deck&&<p>{deck}</p>}
-        <div className="pg-hero-actions"><a className="pg-primary" href={href} onClick={open}>{fa?'مطالعه کامل خبر':'Read full story'}<Arrow size={18}/></a><button type="button" className="pg-icon" aria-pressed={saved} aria-label={fa?'نشان کردن خبر':'Bookmark story'} onClick={()=>onToggleBookmark(a.id)}>{saved?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button></div>
+        <div className="pg-hero-actions"><a className="pg-primary" href={href} onClick={open}>{fa?'مطالعه کامل خبر':'Read full story'}<Arrow size={18}/></a><button type="button" className="pg-icon" aria-pressed={saved} aria-label={fa?'نشان کردن خبر':'Bookmark story'} onClick={()=>onToggleBookmark(a.id)}>{saved?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button><StoryButton article={a} locale={l} position="hero"/></div>
       </div>
       {count>1&&<div className="pg-hero-controls">
         <button type="button" className="pg-icon" aria-label={fa?'خبر قبلی':'Previous story'} onClick={()=>setIndex(i=>(i-1+count)%count)}>{fa?<ChevronRight/>:<ChevronLeft/>}</button>
