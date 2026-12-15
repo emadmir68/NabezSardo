@@ -1,6 +1,6 @@
 {
-  "testedAt": "2026-12-15T19:09:18.619Z",
-  "commit": "828964bc1bc16d861703ec55f2f5af136b18d3a9",
+  "testedAt": "2026-12-15T19:11:58.239Z",
+  "commit": "80f323980dc07653e76002bfbf35e6bd46289484",
   "workerHealth": {
     "ok": true,
     "name": "nabzesardo-cloudflare",
@@ -9,7 +9,7 @@
     "railwayDependency": false,
     "cutoverMode": "cloudflare-only",
     "storage": "arvan",
-    "time": "2026-12-15T19:08:51.700Z"
+    "time": "2026-12-15T19:11:40.780Z"
   },
   "siteHealth": {
     "ok": true,
@@ -19,7 +19,7 @@
     "railwayDependency": false,
     "cutoverMode": "cloudflare-only",
     "storage": "arvan",
-    "time": "2026-12-15T19:08:51.700Z"
+    "time": "2026-12-15T19:11:40.780Z"
   },
   "cutover": {
     "cloudflarePrimary": true,
@@ -33,50 +33,50 @@
   "performance": {
     "home": {
       "http": 200,
-      "dns": 0.000695,
-      "connect": 0.006389,
-      "ttfb": 0.208106,
-      "total": 0.211966,
+      "dns": 0.000732,
+      "connect": 0.002634,
+      "ttfb": 0.100675,
+      "total": 0.100838,
       "bytes": 30287
     },
     "archive": {
       "http": 200,
-      "dns": 0.000697,
-      "connect": 0.006478,
-      "ttfb": 0.099235,
-      "total": 0.100176,
+      "dns": 0.000773,
+      "connect": 0.005028,
+      "ttfb": 0.113457,
+      "total": 0.113908,
       "bytes": 45125
     },
     "admin_login": {
       "http": 200,
-      "dns": 0.000739,
-      "connect": 0.00682,
-      "ttfb": 1.494563,
-      "total": 1.49465,
+      "dns": 0.000745,
+      "connect": 0.003567,
+      "ttfb": 0.254691,
+      "total": 0.254778,
       "bytes": 2036
     },
     "article": {
       "http": 200,
-      "dns": 0.001372,
-      "connect": 0.007501,
-      "ttfb": 0.113517,
-      "total": 0.114122,
+      "dns": 0.000772,
+      "connect": 0.003782,
+      "ttfb": 0.446508,
+      "total": 0.446663,
       "bytes": 27059
     },
     "media": {
       "http": 200,
-      "dns": 0.000703,
-      "connect": 0.006703,
-      "ttfb": 0.049599,
-      "total": 0.065672,
+      "dns": 0.000737,
+      "connect": 0.00781,
+      "ttfb": 0.069078,
+      "total": 0.083807,
       "bytes": 459639
     },
     "health": {
       "http": 200,
-      "dns": 0.000711,
-      "connect": 0.00733,
-      "ttfb": 0.057584,
-      "total": 0.057643,
+      "dns": 0.000713,
+      "connect": 0.007203,
+      "ttfb": 0.045604,
+      "total": 0.045676,
       "bytes": 189
     }
   },
