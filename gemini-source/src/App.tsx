@@ -215,11 +215,13 @@ export default function App() {
     let active = true;
     fetchAdminAuthStatus(null).then(async (status) => {
       if (!active) return;
-      setAdminAuthChecked(true);
-      if (!status.authenticated) return;
-      setAdminToken('signed-cookie-session');
+      if (!status.authenticated) {setAdminAuthChecked(true);return;}
       const state = await fetchAdminState();
-      if (!active || !state) return;
+      if (!active) return;
+      setAdminAuthChecked(true);
+      if (!state) return;
+      setDataSource('worker-d1');
+      setAdminToken('signed-cookie-session');
       setCitizenReports(state.citizenReports);
       setContactMessages(state.contactMessages);
       setArticles(state.articles);
@@ -251,8 +253,9 @@ export default function App() {
     }, 3400);
   }, []);
 
-  // Load fast published news summary + public config + followups on mount
+  // Public feed must not overwrite the authenticated newsroom snapshot.
   useEffect(() => {
+    if(activeView==='studio'||activeView==='admin-login')return;
     let active = true;
     fetchLiveArticles({ summary: true }).then((res) => {
       if (!active) return;
@@ -272,7 +275,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeView]);
 
   useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
@@ -625,6 +628,11 @@ export default function App() {
     pushToast('تنظیمات عمومی سایت و پایش در سرور کلودفلر ذخیره شد.', 'success');
   };
 
+  const refreshStudio = async () => {
+    const state=await fetchAdminState();
+    if(!state){pushToast(locale==='fa'?'دریافت اطلاعات مدیریت ناموفق بود.':'Unable to refresh admin data.','warning');return;}
+    setArticles(state.articles);setCitizenReports(state.citizenReports);setContactMessages(state.contactMessages);if(state.monitor)setMonitorSnapshot(state.monitor);if(state.siteSettings)setSiteSettings(prev=>({...prev,...state.siteSettings}));
+  };
   const handleRunMonitor = async () => {
     setMonitorBusy(true);
     try {
@@ -677,7 +685,7 @@ export default function App() {
 
   const handleAdminLogout = async () => {
     await logoutAdmin(adminToken);
-    setAdminToken(null);
+    setAdminToken(null);setAdminAuthChecked(false);setMonitorSnapshot(null);setCitizenReports([]);setContactMessages([]);setArticles([]);
     setActiveView('home');
     pushBrowserPath('/');
     pushToast(
@@ -703,9 +711,10 @@ export default function App() {
   const effectiveView: ActiveView =
     activeView === 'studio' && !adminToken ? 'admin-login' : activeView;
 
+  const adminSurface=!activeArticle&&(effectiveView==='studio'||effectiveView==='admin-login');
   return (
-    <div className={`min-h-screen flex flex-col ${effectiveView === 'studio' || effectiveView === 'admin-login' ? 'bg-[#F5F0E6] text-[#141210] dark:bg-[#07090E] dark:text-[#F6F2EA]' : 'pg-site'}`}>
-      <TopBar
+    <div className={`min-h-screen flex flex-col ${adminSurface?'ca-app bg-[#edf2f7] text-[#172333] dark:bg-[#0a111d] dark:text-[#f3f6fb]':'pg-site'}`}>
+      {!adminSurface&&<TopBar
         latestArticles={publishedArticles}
         onOpenArticle={handleOpenArticle}
         activeView={effectiveView}
@@ -724,7 +733,7 @@ export default function App() {
           pushBrowserPath('/all-news');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-      />
+      />}
 
       <main className="flex-1 w-full"><Suspense fallback={<div role="status" className="p-8 text-center">{locale==="fa"?"در حال بارگذاری…":"Loading…"}</div>}>
         {activeArticle ? (
@@ -798,6 +807,8 @@ export default function App() {
             prefilledMessage={correctionPrefill.message}
             onSubmitContact={handleSubmitContact}
           />
+        ) : effectiveView === 'admin-login' && activeView==='studio' && !adminAuthChecked ? (
+          <div role="status" className="p-10 text-center">{locale==='fa'?'در حال بررسی نشست تحریریه…':'Checking newsroom session…'}</div>
         ) : effectiveView === 'admin-login' ? (
           <AdminLoginView
             locale={locale}
@@ -823,6 +834,9 @@ export default function App() {
             monitorBusy={monitorBusy}
             dataSource={dataSource}
             locale={locale}
+            theme={theme}
+            onToggleTheme={()=>setTheme(t=>t==='dark'?'light':'dark')}
+            onRefresh={refreshStudio}
             onSaveArticle={handleSaveArticle}
             onDeleteArticle={handleDeleteArticle}
             onApproveCitizenReport={handleApproveCitizenReport}
@@ -884,7 +898,7 @@ export default function App() {
         )}
       </Suspense></main>
 
-      <Footer
+      {!adminSurface&&<Footer
         locale={locale}
         onNavigate={handleNavigate}
         onSelectCategory={(cat) => {
@@ -901,7 +915,7 @@ export default function App() {
           pushBrowserPath(`/region/${reg}`);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-      />
+      />}
 
       <SearchModal
         isOpen={searchOpen}

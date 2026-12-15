@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity, ArrowUpRight, Globe, Moon, Sun, Menu, RefreshCw, Clock3,
   AlertCircle,
   Check,
   Copy,
@@ -46,6 +47,8 @@ import {
   resolveArticleCoverImage,
 } from '../utils/formatters';
 import { EditorialImage } from './EditorialImage';
+import { BrandMark } from './BrandMark';
+import './crystal-admin.css';
 
 import type { MonitorSnapshot } from '../services/api';
 
@@ -59,6 +62,9 @@ interface AdminStudioProps {
   monitorBusy?: boolean;
   dataSource: 'worker-d1' | 'fallback';
   locale: Locale;
+  theme: 'light'|'dark';
+  onToggleTheme: () => void;
+  onRefresh: () => Promise<void>;
   onSaveArticle: (article: Article, isNew: boolean) => void;
   onDeleteArticle: (id: string) => void;
   onApproveCitizenReport: (report: CitizenReport) => void;
@@ -77,7 +83,7 @@ interface AdminStudioProps {
   onNotify: (msg: string, tone?: 'success' | 'info' | 'warning') => void;
 }
 
-type StudioTab = 'dashboard' | 'articles' | 'citizen' | 'messages' | 'media' | 'settings' | 'operations';
+type StudioTab = 'dashboard' | 'monitor' | 'articles' | 'citizen' | 'messages' | 'media' | 'settings' | 'operations';
 
 export function AdminStudio({
   articles,
@@ -88,7 +94,7 @@ export function AdminStudio({
   monitorSnapshot,
   monitorBusy = false,
   dataSource,
-  locale,
+  locale, theme, onToggleTheme, onRefresh,
   onSaveArticle,
   onDeleteArticle,
   onApproveCitizenReport,
@@ -106,6 +112,11 @@ export function AdminStudio({
   onLogout,
   onNotify,
 }: AdminStudioProps) {
+  const [navOpen,setNavOpen]=useState(false);
+  const [refreshing,setRefreshing]=useState(false);
+  const [clock,setClock]=useState(()=>new Date());
+  useEffect(()=>{const t=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(t);},[]);
+  const refresh=async()=>{if(refreshing)return;setRefreshing(true);try{await onRefresh();}finally{setRefreshing(false);}};
   const [activeTab, setActiveTab] = useState<StudioTab>('dashboard');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
@@ -403,6 +414,7 @@ export function AdminStudio({
 
   const tabs: { id: StudioTab; labelFa: string; labelEn: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', labelFa: 'داشبورد مدیریت', labelEn: 'Dashboard', icon: LayoutDashboard },
+    { id: 'monitor', labelFa: 'رصد هوشمند اخبار', labelEn: 'News monitor', icon: Activity },
     {
       id: 'articles',
       labelFa: `اخبار (${formatNumber(articles.length, locale)})`,
@@ -432,84 +444,41 @@ export function AdminStudio({
   ];
 
   return (
-    <section className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-18">
-      {/* Studio Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 mb-8 border-b-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/18">
-        <div>
-          <p className="text-xs font-bold text-[#9A6B27] dark:text-[#E8C680] mb-2">
-            {locale === 'fa'
-              ? 'داشبورد تحریریه نبض ساردو · متصل به ساختار Cloudflare Workers & D1'
-              : 'Nabz Sardo Newsroom Console · Cloudflare Workers & D1 Ready'}
-          </p>
-          <h1 className="font-editorial-display text-2xl sm:text-4xl font-bold text-[#141210] dark:text-[#F6F2EA] leading-[1.4]">
-            {locale === 'fa'
-              ? 'مدیریت تحریریه، رسانه و تنظیمات سایت'
-              : 'Editorial Dashboard, Media & Site Settings'}
-          </h1>
+    <section className="ca-shell" dir={locale==='fa'?'rtl':'ltr'}>
+      <aside className={'ca-sidebar '+(navOpen?'ca-nav-open':'')}>
+        <div className="ca-brand"><BrandMark locale={locale} size="lg"/><span>CRYSTAL · STUDIO</span></div>
+        <p className="ca-nav-caption">{locale==='fa'?'میز فرماندهی تحریریه':'NEWSROOM CONTROL'}</p>
+        <nav className="ca-navigation" aria-label={locale==='fa'?'منوی مدیریت':'Admin navigation'}>
+          {tabs.map(tab=>{const Icon=tab.icon;return <button key={tab.id} type="button" aria-current={activeTab===tab.id?'page':undefined} onClick={()=>{setActiveTab(tab.id);setNavOpen(false);window.scrollTo({top:0,behavior:'auto'});}}><Icon size={19}/><span>{locale==='fa'?tab.labelFa:tab.labelEn}</span>{activeTab===tab.id&&<i/>}</button>;})}
+        </nav>
+        <div className="ca-sidebar-foot">
+          <div className="ca-connection"><span className={'ca-dot '+(dataSource==='worker-d1'?'ca-dot-ok':'')}/><div><strong>{dataSource==='worker-d1'?'Cloudflare D1':'—'}</strong><small>{locale==='fa'?'منبع اطلاعات':'Data source'}</small></div></div>
+          <a href="/" target="_blank" rel="noopener noreferrer"><Globe size={17}/>{locale==='fa'?'مشاهده سایت':'View website'}<ArrowUpRight size={14}/></a>
+          <a href="/admin"><Database size={17}/>{locale==='fa'?'پنل کامل و ابزارهای سرور':'Full server console'}</a>
+          <button type="button" onClick={onLogout}><LogOut size={17}/>{locale==='fa'?'خروج از حساب':'Sign out'}</button>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={openNewComposer}
-            className="btn-luxury-ink text-xs sm:text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{locale === 'fa' ? 'انتشار خبر جدید' : 'New Dispatch'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold border-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/25 text-[#141210] dark:text-[#EDE6D8] hover:border-[#9A6B27] dark:hover:border-[#E8C680] rounded-[10px] transition-colors cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            <span>{locale === 'fa' ? 'پشتیبان JSON' : 'Export JSON'}</span>
-          </button>
-
-          <a
-            href="/admin"
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold border-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/25 text-[#141210] dark:text-[#EDE6D8] hover:border-[#9A6B27] dark:hover:border-[#E8C680] rounded-[10px] transition-colors"
-          >
-            <Database className="w-4 h-4" />
-            <span>{locale === 'fa' ? 'پنل مدیریت کامل' : 'Full Admin Console'}</span>
-          </a>
-
-          <button
-            type="button"
-            onClick={onLogout}
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold border-[0.5px] border-red-500/30 text-red-700 dark:text-red-300 hover:bg-red-500/10 rounded-[10px] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>{locale === 'fa' ? 'خروج' : 'Sign Out'}</span>
-          </button>
+      </aside>
+      <div className="ca-workspace">
+        <header className="ca-toolbar">
+          <div className="ca-toolbar-title"><button type="button" className="ca-mobile-menu" aria-label={locale==='fa'?'منوی مدیریت':'Navigation'} aria-expanded={navOpen} onClick={()=>setNavOpen(v=>!v)}><Menu size={21}/></button><span>{locale==='fa'?'استودیو تحریریه':'Editorial Studio'}</span><strong>{locale==='fa'?tabs.find(t=>t.id===activeTab)?.labelFa:tabs.find(t=>t.id===activeTab)?.labelEn}</strong></div>
+          <div className="ca-toolbar-actions"><time><Clock3 size={15}/>{new Intl.DateTimeFormat(locale==='fa'?'fa-IR':'en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hour12:false}).format(clock)}</time><button type="button" aria-label={locale==='fa'?'به‌روزرسانی داده‌ها':'Refresh data'} disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing?'ca-spin':''}/></button><button type="button" aria-label={locale==='fa'?'تغییر پوسته':'Switch theme'} onClick={onToggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button></div>
+        </header>
+        <div className="ca-pagehead">
+          <div><p className="ca-eyebrow"><Activity size={14}/> CRYSTAL LIVE / NEWSROOM</p><h1>{locale==='fa'?tabs.find(t=>t.id===activeTab)?.labelFa:tabs.find(t=>t.id===activeTab)?.labelEn}</h1><p>{locale==='fa'?'مرکز مدیریت مستقل رسانه نبض ساردو':'Nabz Sardo independent editorial workspace'}</p></div>
+          <div className="ca-actions"><button type="button" className="btn-luxury-ink" onClick={openNewComposer}><Plus size={18}/>{locale==='fa'?'خبر جدید':'New story'}</button><button type="button" className="ca-secondary" onClick={onExportJson}><Download size={17}/>{locale==='fa'?'پشتیبان':'Backup'}</button></div>
         </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 mb-9 overflow-x-auto no-scrollbar pb-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 min-h-[42px] px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                active
-                  ? 'bg-[#141210] text-[#F6F2EA] dark:bg-gradient-to-b dark:from-[#F0D496] dark:to-[#C69546] dark:text-[#080A0F]'
-                  : 'luxury-panel text-[#5A5247] hover:text-[#141210] dark:text-[#A1AAB9] dark:hover:text-[#F6F2EA]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{locale === 'fa' ? tab.labelFa : tab.labelEn}</span>
-            </button>
-          );
-        })}
-      </div>
-
-
+        <div className="ca-content">
+        {activeTab==='monitor'&&<div className="ca-monitor">
+          <div className="ca-monitor-lead">
+            <div><div className="ca-eyebrow"><Activity size={17}/>{locale==='fa'?'رصد خودکار':'Automated monitoring'}</div><h2>{!monitorSnapshot?(locale==='fa'?'اطلاعات رصد در دسترس نیست':'Monitor unavailable'):monitorSnapshot.settings.enabled?(locale==='fa'?'سامانه رصد فعال است':'Monitoring enabled'):(locale==='fa'?'رصد متوقف است':'Monitoring paused')}</h2><p>{locale==='fa'?'آخرین اجرای موفق: ':'Last successful run: '}{monitorSnapshot?.lastSuccessAt?new Intl.DateTimeFormat(locale==='fa'?'fa-IR':'en-GB',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'}).format(new Date(monitorSnapshot.lastSuccessAt)):'—'}</p></div>
+            <div className="ca-actions"><button type="button" className="btn-luxury-ink" disabled={monitorBusy||!monitorSnapshot} onClick={onRunMonitor}><RefreshCw size={16} className={monitorBusy?'ca-spin':''}/>{locale==='fa'?'اجرای رصد':'Run monitor'}</button><button type="button" className="ca-secondary" disabled={!monitorSnapshot||monitorBusy} onClick={onToggleMonitor}>{monitorSnapshot?.settings.enabled?(locale==='fa'?'توقف':'Pause'):(locale==='fa'?'فعال‌سازی':'Resume')}</button></div>
+          </div>
+          <div className="ca-metrics">{[{fa:'دوره رصد (دقیقه)',en:'Interval (min)',v:monitorSnapshot?.settings.intervalMinutes},{fa:'سقف انتشار',en:'Publication limit',v:monitorSnapshot?.settings.maxPerHour},{fa:'در صف بررسی',en:'Pending',v:monitorSnapshot?.counts.pending},{fa:'خطای منابع',en:'Source errors',v:monitorSnapshot?.counts.sourcesError}].map(m=><div key={m.en} className="ca-metric"><span>{locale==='fa'?m.fa:m.en}</span><strong>{m.v==null?'—':formatNumber(m.v,locale)}</strong></div>)}</div>
+          <div className="ca-panel"><div className="ca-panel-heading"><h2>{locale==='fa'?'منابع خبری':'News sources'}</h2><a href="/admin#monitor">{locale==='fa'?'مدیریت منابع و صف ↗':'Manage sources & queue ↗'}</a></div>
+          {(monitorSnapshot?.sources||[]).map(s=><div className="ca-source" key={s.id}><div><strong>{s.name}</strong><small>{s.lastSuccessAt?(locale==='fa'?'آخرین دریافت: ':'Last success: ')+formatShortDate(s.lastSuccessAt,locale):'—'}</small>{s.lastError&&<small className="ca-error">{s.lastError}</small>}</div><span className={'ca-status '+(!s.enabled?'ca-status-off':s.lastError?'ca-status-warn':'ca-status-on')}>{!s.enabled?(locale==='fa'?'خاموش':'Disabled'):s.lastError?(locale==='fa'?'خطا':'Error'):(locale==='fa'?'فعال':'Enabled')}</span></div>)}
+          {!monitorSnapshot?.sources?.length&&<p>{locale==='fa'?'داده‌ای برای نمایش نیست.':'No source data.'}</p>}</div>
+          <div className="ca-panel"><div className="ca-panel-heading"><h2>{locale==='fa'?'رویدادها و دلایل رد اخبار':'Events and rejection reasons'}</h2></div>{(monitorSnapshot?.logs||[]).slice(0,15).map((ev,i)=><div className="ca-source" key={ev.id||i}><div><strong>{ev.message||'—'}</strong><small>{ev.blockedReason||ev.error||ev.type||'—'}</small></div><small>{ev.at?formatShortDate(ev.at,locale):'—'}</small></div>)}{!monitorSnapshot?.logs?.length&&<p>{locale==='fa'?'رویدادی ثبت نشده.':'No events recorded.'}</p>}</div>
+        </div>}
       {/* Existing production operations stay in the original authenticated Node newsroom.
           These links expose, rather than reimplement, the server-backed tools. */}
       {activeTab === 'operations' && (
@@ -654,12 +623,12 @@ export function AdminStudio({
                   </div>
                   <span
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                      monitorSnapshot?.settings?.enabled !== false
+                      !monitorSnapshot ? 'bg-slate-500/15 text-slate-500' : monitorSnapshot.settings.enabled
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                         : 'bg-red-500/15 text-red-700 dark:text-red-300'
                     }`}
                   >
-                    {monitorSnapshot?.settings?.enabled !== false
+                    {!monitorSnapshot ? (locale === 'fa' ? 'نامشخص' : 'Unknown') : monitorSnapshot.settings.enabled
                       ? locale === 'fa'
                         ? 'رصد فعال'
                         : 'Active'
@@ -797,7 +766,7 @@ export function AdminStudio({
 
       {/* ARTICLE COMPOSER MODAL/PANEL */}
       {isComposerOpen && (
-        <div className="mb-10 luxury-panel rounded-[24px] overflow-hidden">
+        <div className="ca-composer mb-10 luxury-panel rounded-[24px] overflow-hidden">
           <div className="h-[1px] w-full gold-hairline" />
           <div className="p-6 sm:p-9">
             <div className="flex items-center justify-between pb-4 mb-6 border-b-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/16">
@@ -1076,7 +1045,7 @@ export function AdminStudio({
                 <div className="relative z-10 flex items-start gap-5 min-w-0">
                   <div className="w-28 sm:w-32 aspect-[4/3] rounded-[14px] shrink-0 overflow-hidden bg-[#EAE2D3] dark:bg-[#080A0F] border-[0.5px] border-[#141210]/10 dark:border-[#F5F1E8]/10">
                     <EditorialImage
-                      src={resolveArticleCoverImage(item)}
+                      src={hasRealEditorialPhoto(item)?item.coverImage:''}
                       alt={item.title[locale]}
                       className="magazine-media-img w-full h-full object-cover"
                     />
@@ -1623,6 +1592,8 @@ export function AdminStudio({
           </div>
         </div>
       )}
+        </div>
+      </div>
     </section>
   );
 }
