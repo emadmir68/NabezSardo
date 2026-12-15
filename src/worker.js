@@ -15,6 +15,7 @@ import resvgModule from "@resvg/resvg-wasm/index_bg.wasm";
 import social from "../lib/social.js";
 import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
+import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
   const work=stateSerial.then(fn,fn);
@@ -447,9 +448,10 @@ async function getPublicSnapshot(){
   const nowMs=Date.now();
   if(publicDbCache.db&&nowMs-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return publicDbCache;
   await ensureTrafficSchema();
-  const [text,viewRows]=await Promise.all([
+  const [text,viewRows,artNames]=await Promise.all([
     getState("db"),
-    env.DB.prepare("SELECT article_id,views FROM article_view_counts").all()
+    env.DB.prepare("SELECT article_id,views FROM article_view_counts").all(),
+    publishedArt(env.DB).catch(()=>new Set())
   ]);
   const db=store.normalizeEditorialDb(safeJson(text,{settings:{},categories:[],articles:[],contacts:[],citizens:[]}));
   const counts=new Map((viewRows.results||[]).map(x=>[String(x.article_id),Number(x.views||0)]));
@@ -468,6 +470,7 @@ async function getPublicSnapshot(){
     at:Date.now(),
     db,
     publishedList,
+    artNames,
     articleByKey,
     summaryJson:null,
     fullJson:null,
@@ -484,7 +487,7 @@ function getCachedSummaryJson(snap){
   if(!snap.summaryJson){
     snap.summaryJson=JSON.stringify({
       ok:true,
-      articles:snap.publishedList.map(a=>geminiBridge.mapArticle(a,{summary:true})),
+      articles:snap.publishedList.map(a=>withArt(geminiBridge.mapArticle(a,{summary:true}),snap.artNames)),
       source:"cloudflare-d1"
     });
   }
@@ -494,7 +497,7 @@ function getCachedFullArticlesJson(snap){
   if(!snap.fullJson){
     snap.fullJson=JSON.stringify({
       ok:true,
-      articles:snap.publishedList.map(a=>geminiBridge.mapArticle(a,{summary:false})),
+      articles:snap.publishedList.map(a=>withArt(geminiBridge.mapArticle(a,{summary:false}),snap.artNames)),
       source:"cloudflare-d1"
     });
   }
@@ -2121,6 +2124,17 @@ async function handleAppSerial(request) {
   return response;
 }
 
+async function renderMissingNewsArt(){
+  if(!env.AI || String(env.DISABLE_EDITORIAL_ART||"")==="1")return;
+  const snap=await getPublicSnapshot();
+  const articles=snap.publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
+  const created=await generateOne({db:env.DB,ai:env.AI,articles,save:putMedia});
+  if(created){
+    resetPublicDbCache();
+    await invalidateFastArticleCache();
+  }
+}
+
 async function runBackgroundMaintenance(){
   await withLocalState(async()=>{
     const before=await hydrateState({includeBackups:false});
@@ -2138,6 +2152,7 @@ async function runBackgroundMaintenance(){
     try{await migrateLegacyMediaBatch(10);}catch(err){console.error("arvan-migrate-batch",String(err?.message||err));}
     try{await createWeeklySiteBackup();}catch(err){console.error("site-weekly-backup-tick",String(err?.message||err));}
     try{await createDailyArvanBackup();}catch(err){console.error("arvan-backup-tick",String(err?.message||err));}
+    try{await renderMissingNewsArt();}catch(err){console.error("editorial-art-tick",String(err?.message||err).slice(0,160));}
   }
 }
 
@@ -2295,7 +2310,7 @@ export default {
       const snap=await getPublicSnapshot();
       const found=snap.articleByKey.get(key);
       if(!found)return Response.json({ok:false,error:'not-found'},{status:404,headers:{'cache-control':'no-store'}});
-      return Response.json({ok:true,article:geminiBridge.mapArticle(found),source:'cloudflare-d1'},{
+      return Response.json({ok:true,article:withArt(geminiBridge.mapArticle(found),snap.artNames),source:'cloudflare-d1'},{
         headers:{'cache-control':'private,no-store','x-nabzesardo-editorial':'verified-live-d1'}
       });
     }

@@ -55,6 +55,7 @@ export function ArticleReader({
   const [copiedText, setCopiedText] = useState(false);
 
   const hasPhoto = hasRealEditorialPhoto(article);
+  const hasIllustration = !hasPhoto && !!article.illustrationUrl;
   const hasVideo = Boolean(article.videoUrl);
 
   useEffect(() => {
@@ -341,11 +342,11 @@ export function ArticleReader({
         </div>
       </header>
 
-      {/* Media Frame: Rendered ONLY when genuine editorial photograph or video exists */}
-      {(hasVideo || hasPhoto) && (
+      {/* Media frame keeps illustrations labelled and separate from editorial captions. */}
+      {(hasVideo || hasPhoto || hasIllustration) && (
         <figure className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-10 -mt-8 relative z-20 mb-12">
           <div className="luxury-panel rounded-2xl overflow-hidden p-2 sm:p-3">
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#0B0F18]">
+            <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#0B0F18]">
               {hasVideo ? (
                 <video
                   controls
@@ -356,6 +357,8 @@ export function ArticleReader({
                 >
                   <source src={article.videoUrl} type={article.videoType || 'video/mp4'} />
                 </video>
+              ) : hasIllustration ? (
+                <NewsCover article={article} locale={locale} priority/>
               ) : (
                 <EditorialImage
                   src={article.coverImage}
@@ -365,7 +368,7 @@ export function ArticleReader({
                 />
               )}
             </div>
-            {captionText && (
+            {!hasIllustration && captionText && (
               <figcaption className="px-3 pt-3 pb-1 text-xs sm:text-sm text-[#5B5246] dark:text-[#A3ADBF]">
                 {captionText}
               </figcaption>
@@ -377,7 +380,7 @@ export function ArticleReader({
       {/* Asymmetric Reading Canvas */}
       <div
         className={`max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start ${
-          !hasVideo && !hasPhoto ? 'pt-12' : ''
+          !hasVideo && !hasPhoto && !hasIllustration ? 'pt-12' : ''
         }`}
       >
         <div className="lg:col-span-8 min-w-0 space-y-10">

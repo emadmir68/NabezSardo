@@ -180,6 +180,7 @@ function normalizeArticle(raw: Record<string, unknown>, idx: number): Article | 
       fa: roleObj?.fa ?? 'تحریریه منطقه‌ای',
       en: roleObj?.en ?? 'Regional Desk',
     },
+    illustrationUrl: /^\/uploads\/ns-art-v1-[a-f0-9-]+\.jpg$/.test(String(raw.illustrationUrl)) ? String(raw.illustrationUrl) : undefined,
     coverImage: String(raw.coverImage ?? raw.cover_image ?? raw.image_url ?? ''),
     videoUrl: raw.videoUrl ? String(raw.videoUrl) : undefined,
     videoType: raw.videoType ? String(raw.videoType) : undefined,

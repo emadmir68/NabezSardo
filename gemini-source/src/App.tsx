@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { decorateFeed } from './utils/editorialArt.mjs';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 const AboutView=lazy(()=>import('./components/AboutView').then(m=>({default:m.AboutView})));
 const AdminLoginView=lazy(()=>import('./components/AdminLoginView').then(m=>({default:m.AdminLoginView})));
@@ -394,11 +395,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const publishedArticles = useMemo(
-    () =>
+  const publishedArticles = useMemo<Article[]>(
+    () => decorateFeed(
       articles
         .filter((a) => a.status === 'published')
-        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
+        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())),
     [articles]
   );
 

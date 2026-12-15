@@ -9,32 +9,7 @@ export interface MagazineCardProps {
   onOpen?: (article: Article) => void; index?: number; className?: string;
 }
 
-// Positions in the 3 x 4 illustration sheet. Never infer a fire or crash from a desk alone.
-const subjects: [RegExp, number][] = [
-  [/هوش مصنوعی|ایمیل|جمینای|فناوری|سایبری|رایانه/, 0],
-  [/باران|بارش|برف|هواشناسی|سرما(?!یه)|سیلاب/, 1],
-  [/حریق|آتش.?سوزی|طعمه.?ی? آتش|شعله.?ور/, 2],
-  [/میلاد|مسجد|مذهبی|مراسم|میراث/, 3],
-  [/گفت.?و.?گو|مصاحبه|نشست خبری/, 4],
-  [/مدرسه|مدارس|معلم|دانش.?آموز|آموزش|دانشگاه/, 5],
-  [/کشاورز|محصول|پیاز|مزرعه/, 6],
-  [/راه.?ها|جاده|تردد|حمل.?و.?نقل|کامیون|محور /, 7],
-  [/مجلس|وزارت|دولت|انتخابات/, 8],
-  [/روستا|گردشگری|نخلستان/, 9],
-  [/فوتبال|لیگ برتر/, 10],
-  [/یادداشت|سرمقاله|بیانیه/, 11],
-];
-function panelFor(a: Article) {
-  const match=subjects.find(([pattern])=>pattern.test(a.title.fa.replace(/ي/g,'ی').replace(/ك/g,'ک')));
-  if(match)return match[1];
-  const options = {
-    sarduiyeh:[9,7], agriculture:[6,9], weather:[1], culture:[3,11],
-    incidents:[7,9], sports:[10], opinion:[11,4], politics:[8,4],
-    social:[9,11,4], 'short-news':[4,9,11],
-  }[a.category] || [9];
-  const seed=Array.from(a.id).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
-  return options[seed%options.length];
-}
+import { tileFor } from '../utils/editorialArt.mjs';
 
 export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardProps,'article'|'locale'> & {priority?:boolean}) {
   const [failed,setFailed]=useState<string[]>([]);
@@ -47,12 +22,14 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
       className={priority?'pg-hero-photo':undefined}
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
-  const tile=panelFor(a);
-  // Crop out the car in the fire illustration unless the headline names a vehicle.
-  const flamesOnly=tile===2 && !/خودرو|اتومبیل|سواری|وانت|ماشین سواری/.test(a.title.fa);
+  const generated=a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
+  const src=generated || '/assets/editorial-v1/'+(a.coverTile??tileFor(a))+'.webp';
+  const label=locale==='fa'?'تصویرسازی':'Illustration';
   return <>
-    <span className="folio-art" data-flames={flamesOnly} style={{backgroundPosition:(tile%3)*50+'% '+Math.floor(tile/3)*100/3+'%'}}/>
-    <span className="folio-label">{locale==='fa'?'تصویرسازی':'Illustration'}</span>
+    {!failed.includes(src) ? <img key={src} className="folio-art" alt="" src={src}
+      loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'} decoding="async"
+      onError={()=>setFailed(prev=>[...prev,src])}/> : <span className="folio-art folio-emergency"/>}
+    <span className="folio-label">{label}{generated && <span className="art-extra">{locale==='fa'?' با هوش مصنوعی':' by AI'}</span>}</span>
   </>;
 }
 

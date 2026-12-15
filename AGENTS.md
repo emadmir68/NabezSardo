@@ -77,3 +77,6 @@ The homepage uses immersive photography, labelled archive imagery, glass story s
 Use the shared linked article card and separate bookmark control. Retain the photo when available, label all illustrative fallback tiles and reserve a compact reading area for long headlines. Keep category and region controls accessible from the home filter disclosure.
 
 For all public story cards, including the lead and related/search thumbnails, try the story's own cover and gallery before using labelled topic illustrations. Never write fallback artwork into editorial data or replace a genuine working photo.
+
+## Automatic news illustrations
+The primary maintenance job generates a labelled symbolic illustration from a published headline and deck when no genuine cover or gallery exists. Keep generated art separate from editorial fields and social distribution. Retain the daily inference cap, deduplication and immediate topic art during generation or outages. Never run inference on reader requests.

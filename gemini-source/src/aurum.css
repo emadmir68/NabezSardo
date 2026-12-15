@@ -124,10 +124,9 @@
 .folio-link {display:flex;flex-direction:column;height:100%;padding:8px;text-decoration:none;color:inherit}
 .folio-media {container-type:size;position:relative;overflow:hidden;isolation:isolate;aspect-ratio:1.65;border-radius:14px;background:#17283f}
 .folio-media img,.folio-art {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .5s}
-.folio-art {
-  background-image:url('./desk-art.webp');background-size:300% 400%;background-repeat:no-repeat;
-  aspect-ratio:4/3;width:max(100%,134cqh);height:auto;inset:50% auto auto 50%;transform:translate(-50%,-50%) scale(1.025);
-}
+.folio-emergency {background:#162438 url('./desk-art.webp') 0 0/300% 400% no-repeat}
+.folio-mini .art-extra,.folio-row .art-extra {display:none}
+.folio-label {line-height:1.55}
 .folio-label,.folio-kind {inset-inline-start:10px;bottom:10px;border-radius:8px;font-size:10px;padding:3px 8px}
 .folio-kind {inset-inline-start:auto;inset-inline-end:10px;padding:7px}
 .folio-save {
@@ -159,7 +158,7 @@
 @media(hover:hover){
   .folio:hover {transform:translateY(-3px);border-color:var(--pg-accent)}
   .folio:hover img {transform:scale(1.045)}
-  .folio:hover .folio-art {transform:translate(-50%,-50%) scale(1.07)}
+
 }
 @media(max-width:1050px){
   .aurum .desk-top {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -207,7 +206,7 @@
 @media(prefers-reduced-motion:reduce){
   .wire-pulse path {animation:none}
   .folio,.folio:hover,.folio img,.folio:hover img {transform:none;transition:none}
-  .folio:hover .folio-art {transform:translate(-50%,-50%) scale(1.025)}
+
 }
 .aurum .pg-hero-copy {isolation:isolate}
 .aurum .pg-hero-copy:before {
@@ -230,6 +229,3 @@
 @media(max-width:760px){
   .aurum .pg-hero-image .folio-label {bottom:10px;top:auto}
 }
-
-.folio-art[data-flames=true] {width:max(180%,242cqh);top:0;transform:translateX(-50%)}
-.folio:hover .folio-art[data-flames=true] {transform:translateX(-50%)}

@@ -58,6 +58,8 @@ export interface Article {
   author: LocalizedText;
   authorRole: LocalizedText;
   coverImage: string;
+  illustrationUrl?: string;
+  coverTile?: number;
   videoUrl?: string;
   videoType?: string;
   gallery?: string[];
