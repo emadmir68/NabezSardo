@@ -65,3 +65,7 @@ Run `npm test`; its approved-behavior checks are a deployment gate. Inspect the 
 - Legacy dark/glass re-skins (atelier, mosa, glass-v4, luxe chrome, public-design-fixes dark blocks) are scoped to `body.public-shell.paper-era-never` so they no longer paint public pages; keep the files as rollback sources.
 - article-lock.css keeps its reading contract but the body color is now warm ink (#2b241b). All markup hooks, SEO routes, sharing flows and cover behavior are unchanged; npm test (107) is the gate.
 - The homepage masthead shows the Tehran date line; the header stays a single <=90px row at every width.
+
+## Owner-requested premium glass redesign — 2026-12-15
+- Replace active Gemini news cards with one glass card system, including compact row and feature layouts. Replace the header and hero; remove duplicate legacy showcase sections from the active homepage. Keep Persian typography readable and article prose justified at comfortable widths; narrow phones use natural right alignment to avoid large gaps.
+- Preserve publishing, storage, backup, administration and sharing integrations. SEO and infrastructure work are separate. Do not deploy before visual and build checks.
