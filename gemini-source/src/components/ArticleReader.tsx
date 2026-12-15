@@ -173,7 +173,7 @@ export function ArticleReader({
   );
 
   return (
-    <article className="relative w-full pb-24">
+    <article className="relative w-full pb-24 pg-reader">
       {/* Top Viewport Gold Reading Depth Bar */}
       <div className="fixed top-0 inset-x-0 z-50 h-[3px] bg-transparent pointer-events-none">
         <div
@@ -183,7 +183,7 @@ export function ArticleReader({
       </div>
 
       {/* Editorial Article Masthead (Real photo atmospheric plate OR clean Obsidian geometric header — zero text ghosts) */}
-      <header className="relative w-full bg-[#080A10] text-[#F5F1E8] overflow-hidden border-b border-[#D4A85B]/25">
+      <header className="pg-reader-header relative w-full bg-[#080A10] text-[#F5F1E8] overflow-hidden border-b border-[#D4A85B]/25">
         {hasPhoto ? (
           <div className="absolute inset-0 overflow-hidden">
             <EditorialImage
@@ -358,6 +358,7 @@ export function ArticleReader({
               ) : (
                 <EditorialImage
                   src={article.coverImage}
+                  priority
                   alt={article.title[locale]}
                   className="w-full h-full object-cover"
                 />
@@ -379,7 +380,7 @@ export function ArticleReader({
         }`}
       >
         <div className="lg:col-span-8 min-w-0 space-y-10">
-          <div className={`w-full min-w-0 max-w-[68ch] space-y-6 text-[#161310] dark:text-[#EAE5DC] ${proseSizeClass}`}>
+          <div className={`pg-reading-surface w-full min-w-0 max-w-[68ch] space-y-6 text-[#161310] dark:text-[#EAE5DC] ${proseSizeClass}`}>
             {renderedBody.map((paragraph, index) => (
               <div key={index} className="space-y-6">
                 <p

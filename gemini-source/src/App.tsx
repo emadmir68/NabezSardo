@@ -706,7 +706,7 @@ export default function App() {
     activeView === 'studio' && !adminToken ? 'admin-login' : activeView;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F0E6] text-[#141210] dark:bg-[#07090E] dark:text-[#F6F2EA]">
+    <div className={`min-h-screen flex flex-col ${effectiveView === 'studio' || effectiveView === 'admin-login' ? 'bg-[#F5F0E6] text-[#141210] dark:bg-[#07090E] dark:text-[#F6F2EA]' : 'pg-site'}`}>
       <TopBar
         activeView={effectiveView}
         onNavigate={handleNavigate}
@@ -861,7 +861,7 @@ export default function App() {
             )}
 
             <FrontPageEditorial
-              articles={publishedArticles}
+              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => !heroSlides.some(s => s.id === a.id)) : publishedArticles}
               locale={locale}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {

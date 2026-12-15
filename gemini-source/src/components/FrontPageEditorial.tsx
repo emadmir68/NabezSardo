@@ -16,15 +16,11 @@ import {
   formatShortDate,
   getCategoryLabel,
   getRegionLabel,
-  hasRealEditorialPhoto,
 } from '../utils/formatters';
 import {
   MagazineArticleCard,
   MagazineHairlineRow,
   MagazineIndexRowCard,
-  MagazineLeadCard,
-  MagazinePortraitDossierCard,
-  MagazineSecondaryCard,
   MagazineWideFeatureCard,
 } from './MagazineCards';
 
@@ -71,29 +67,6 @@ export function FrontPageEditorial({
 
   const published = articles.filter((a) => a.status === 'published');
 
-  // Prioritize real photographic stories for flagship visual spreads (prevents SVG placeholders in showcases)
-  const photoStories = published.filter((a) => hasRealEditorialPhoto(a));
-  const visualPool =
-    photoStories.length >= 6
-      ? photoStories
-      : [
-          ...photoStories,
-          ...published.filter((a) => !photoStories.some((p) => p.id === a.id)),
-        ];
-
-  const leadFeature = visualPool[0];
-  const secondaryFeatures = published
-    .filter((a) => a.id !== leadFeature?.id)
-    .slice(0, 3);
-  const usedSpotlightIds = new Set(
-    [leadFeature?.id, ...secondaryFeatures.map((s) => s.id)].filter(Boolean)
-  );
-  const visualDossiers = visualPool
-    .filter((a) => !usedSpotlightIds.has(a.id))
-    .slice(0, 3);
-  const finalVisualDossiers =
-    visualDossiers.length >= 3 ? visualDossiers : visualPool.slice(1, 4);
-
   const filteredArticles = published
     .filter((article) => {
       if (selectedCategory !== 'all' && article.category !== selectedCategory) return false;
@@ -137,7 +110,7 @@ export function FrontPageEditorial({
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full pg-frontpage">
       {/* Dedicated Luxury Masthead for News Desks Page */}
       {mode === 'desks' && (
         <section
@@ -301,116 +274,6 @@ export function FrontPageEditorial({
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Tier 2: High-End Magazine Flagship Spread (Home View) */}
-      {mode === 'home' && leadFeature && (
-        <section className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-6 sm:pb-8 mb-8 sm:mb-12 border-b-[0.75px] border-[#D9CEBC] dark:border-[#D4A85B]/18">
-            <div>
-              <div className="flex items-center gap-2.5 mb-2">
-                <span className="w-4 h-[1.5px] bg-[#9A6B27] dark:bg-[#E8C680] rounded-full" />
-                <p className="text-xs font-bold text-[#9A6B27] dark:text-[#E8C680]">
-                  {locale === 'fa' ? 'گزیده ویژه تحریریه' : 'Editorial Spotlight'}
-                </p>
-                <span className="hidden sm:inline font-mono-tabular text-[10px] tracking-widest uppercase text-[#5A5247]/70 dark:text-[#A1AAB9]/70">
-                  · {formatNumber(published.length, locale)} {locale === 'fa' ? 'روایت فعال' : 'ACTIVE DISPATCHES'}
-                </span>
-              </div>
-              <h2
-                className={`font-editorial-display text-2xl sm:text-4xl font-bold text-[#141210] dark:text-[#F6F2EA] ${
-                  locale === 'fa' ? 'leading-[1.4]' : 'leading-tight'
-                }`}
-              >
-                {locale === 'fa'
-                  ? 'روایت‌های شاخص جنوب کرمان'
-                  : 'Flagship Dispatches Across South Kerman'}
-              </h2>
-            </div>
-            <p className="text-[13.5px] sm:text-sm text-[#5A5247] dark:text-[#A1AAB9] max-w-md leading-[1.85]">
-              {locale === 'fa'
-                ? 'گزارش‌های میدانی، پرونده‌های تحلیلی و روایت‌های اختصاصی از ساردوئیه، جیرفت و شهرهای جنوبی استان.'
-                : 'Signature field reports and regional essays crafted across Sarduiyeh, Jiroft, and South Kerman.'}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-9 lg:gap-10 items-stretch">
-            <MagazineLeadCard
-              article={leadFeature}
-              locale={locale}
-              isSaved={bookmarkedIds.includes(leadFeature.id)}
-              onOpen={onOpenArticle}
-              onToggleBookmark={onToggleBookmark}
-            />
-
-            <div className="lg:col-span-5 flex flex-col justify-between gap-5 sm:gap-6">
-              {secondaryFeatures.map((story, idx) => (
-                <MagazineSecondaryCard
-                  key={story.id}
-                  article={story}
-                  locale={locale}
-                  index={idx}
-                  isSaved={bookmarkedIds.includes(story.id)}
-                  onOpen={onOpenArticle}
-                  onToggleBookmark={onToggleBookmark}
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Visual Photojournalism Dossiers Strip — Obsidian Exhibition Band */}
-      {mode === 'home' && finalVisualDossiers.length > 0 && (
-        <section className="dark w-full border-y border-[#D4A85B]/20 bg-[#07090F] text-[#F5F1E8]">
-          <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-8 sm:mb-12">
-              <div>
-                <div className="flex items-center gap-2.5 mb-2">
-                  <span className="w-4 h-[1.5px] bg-[#ECC983] rounded-full" />
-                  <p className="text-xs font-bold text-[#ECC983]">
-                    {locale === 'fa' ? 'پرونده‌های تصویری و میدانی' : 'Visual Dossiers'}
-                  </p>
-                  <span className="hidden sm:inline text-[11px] text-[#A3ADBF]/85">
-                    {locale === 'fa' ? '· منتخب تحریریه' : '· Editorial Selection'}
-                  </span>
-                </div>
-                <h2
-                  className={`font-editorial-display text-2xl sm:text-4xl font-bold text-[#FDFBF7] ${
-                    locale === 'fa' ? 'leading-[1.4]' : 'leading-tight'
-                  }`}
-                >
-                  {locale === 'fa'
-                    ? 'ساردوئیه و جنوب کرمان در قاب تحریریه'
-                    : 'South Kerman Through the Editorial Lens'}
-                </h2>
-              </div>
-              <span className="text-xs text-[#A3ADBF]">
-                {locale === 'fa'
-                  ? 'منتخب روایت‌های مستند و تحلیلی هفته'
-                  : 'Curated visual journalism of the week'}
-              </span>
-            </div>
-
-            <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-3 md:gap-8 no-scrollbar pb-2 md:pb-0">
-              {finalVisualDossiers.map((dossier, idx) => (
-                <div
-                  key={dossier.id}
-                  className="w-[82vw] sm:w-[60vw] md:w-auto shrink-0 snap-center"
-                >
-                  <MagazinePortraitDossierCard
-                    article={dossier}
-                    locale={locale}
-                    index={idx}
-                    isSaved={bookmarkedIds.includes(dossier.id)}
-                    onOpen={onOpenArticle}
-                    onToggleBookmark={onToggleBookmark}
-                  />
-                </div>
-              ))}
             </div>
           </div>
         </section>
