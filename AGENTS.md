@@ -72,3 +72,6 @@ Run `npm test`; its approved-behavior checks are a deployment gate. Inspect the 
 
 ## Premium homepage refinement — 2026-12-15
 The homepage uses immersive photography, labelled archive imagery, glass story selectors, and a live Tehran masthead. Retain the reader, archive, studio, and production services. Check narrow screens, motion preferences, feed refresh and keyboard controls before release.
+
+## Editorial cards and compact hero
+Use the shared linked article card and separate bookmark control. Retain the photo when available, label all illustrative fallback tiles and reserve a compact reading area for long headlines. Keep category and region controls accessible from the home filter disclosure.

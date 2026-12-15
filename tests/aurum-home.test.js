@@ -19,3 +19,12 @@ test('Headline refresh respects tab visibility and the admin boundary', () => {
   assert.match(app, /window.clearTimeout\(timer\)/);
   assert.match(src('components/TopBar.tsx'), /توقف تیترها/);
 });
+
+test('Editorial cards provide accessible links, labelled fallback art and separate save controls', () => {
+  const card = src('components/MagazineCards.tsx');
+  assert.match(card, /hasRealEditorialPhoto\(a\)/);
+  assert.match(card, /تصویرسازی/);
+  assert.match(card, /<\/a>\s*\{onToggleBookmark&&<button/);
+  assert.match(src('components/FrontPageEditorial.tsx'), /aria-controls="news-filters"/);
+  assert.ok(fs.statSync(path.join(__dirname, '../gemini-source/src/desk-art.webp')).size > 0);
+});

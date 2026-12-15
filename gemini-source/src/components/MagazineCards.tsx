@@ -1,45 +1,99 @@
+import { useState, type MouseEvent } from 'react';
+import { ArrowUpLeft, ArrowUpRight, Bookmark, BookmarkCheck, Play, Images, MapPin } from 'lucide-react';
 import type { Article, Locale } from '../types/news';
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Play, Images } from 'lucide-react';
-import { cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel, hasRealEditorialPhoto } from '../utils/formatters';
-import { EditorialImage } from './EditorialImage';
+import { cleanEditorialDeck, formatRelativeTime, getCategoryLabel, getRegionLabel, hasRealEditorialPhoto } from '../utils/formatters';
 
 export interface MagazineCardProps {
   article: Article; locale: Locale; isBookmarked?: boolean; isSaved?: boolean;
   onToggleBookmark?: (id: string) => void; onOpenArticle?: (article: Article) => void;
   onOpen?: (article: Article) => void; index?: number; className?: string;
 }
-function GlassNewsCard(props: MagazineCardProps & { variant?: 'grid'|'row'|'feature' }) {
-  const {article:a, locale:l, variant='grid'}=props;
-  const fa=l==='fa', saved=Boolean(props.isBookmarked ?? props.isSaved);
+
+// Positions in the 3 x 4 illustration sheet. Never infer a fire or crash from a desk alone.
+const subjects: [RegExp, number][] = [
+  [/هوش مصنوعی|ایمیل|جمینای|فناوری|سایبری|رایانه/, 0],
+  [/باران|بارش|برف|هواشناسی|سرما|سیلاب/, 1],
+  [/آتش|حریق|شعله/, 2],
+  [/میلاد|مسجد|مذهبی|مراسم|میراث/, 3],
+  [/گفت.?و.?گو|مصاحبه|نشست خبری/, 4],
+  [/مدرسه|مدارس|معلم|دانش.?آموز|آموزش|دانشگاه/, 5],
+  [/کشاورز|محصول|پیاز|مزرعه/, 6],
+  [/راه.?ها|جاده|تردد|حمل.?و.?نقل|کامیون|محور /, 7],
+  [/مجلس|وزارت|دولت|انتخابات/, 8],
+  [/روستا|گردشگری|نخلستان/, 9],
+  [/فوتبال|لیگ برتر/, 10],
+  [/یادداشت|سرمقاله|بیانیه/, 11],
+];
+function panelFor(a: Article) {
+  const match=subjects.find(([pattern])=>pattern.test(a.title.fa));
+  if(match)return match[1];
+  const options = {
+    sarduiyeh:[9,7], agriculture:[6,9], weather:[1], culture:[3,11],
+    incidents:[7,9], sports:[10], opinion:[11,4], politics:[8,4],
+    social:[9,11,4], 'short-news':[4,9,11],
+  }[a.category] || [9];
+  const seed=Array.from(a.id).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+  return options[seed%options.length];
+}
+
+function Cover({article:a,locale}:Pick<MagazineCardProps,'article'|'locale'>) {
+  const [failed,setFailed]=useState('');
+  if (hasRealEditorialPhoto(a) && failed!==a.coverImage) {
+    return <img loading="lazy" decoding="async" referrerPolicy="no-referrer"
+      alt="" src={a.coverImage} onError={()=>setFailed(a.coverImage)}/>;
+  }
+  const tile=panelFor(a);
+  return <>
+    <span className="folio-art" style={{backgroundPosition:(tile%3)*50+'% '+Math.floor(tile/3)*100/3+'%'}}/>
+    <span className="folio-label">{locale==='fa'?'تصویرسازی':'Illustration'}</span>
+  </>;
+}
+
+function NewsCard({article:a,locale:l,isBookmarked,isSaved,onOpenArticle,onOpen,onToggleBookmark,
+  className='',variant='grid'}: MagazineCardProps & {variant?:'row'|'grid'|'feature'}) {
+  const fa=l==='fa', saved=isBookmarked??isSaved??false;
   const title=a.title[l], deck=cleanEditorialDeck(title,a.deck[l],155);
-  const href='/news/'+encodeURIComponent(a.slug);
-  const open=props.onOpenArticle ?? props.onOpen;
-  const Arrow=fa?ArrowLeft:ArrowRight;
-  const image=hasRealEditorialPhoto(a)?a.coverImage:'';
-  const urgent=Boolean(a.isBreaking)&&Date.now()-Date.parse(a.publishedAt)<72*3600000&&Date.now()>=Date.parse(a.publishedAt);
-  return <article className={'pg-card pg-card--'+variant+(image?' pg-card-photo':' pg-card-text')+(urgent?' pg-card-urgent':'')+' '+(props.className||'')}>
-    <a className="pg-card-media" href={href} tabIndex={-1} aria-hidden="true" onClick={e=>{if(open&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();open(a);}}}>
-      {image?<EditorialImage src={image} alt="" className="pg-card-image"/>:<div className="pg-crystal-art" data-desk={a.category} aria-hidden="true"><svg viewBox="0 0 240 100" fill="none" preserveAspectRatio="xMidYMid slice"><path d="M-20 58H48L63 37L78 78L104 16L124 66L143 46L160 58H260" stroke="currentColor" strokeWidth="1.5"/><path d="M-30 98L80 0M45 115L170 -10M135 115L260 -10" stroke="currentColor" opacity=".14"/></svg><span>نبض ساردو</span></div>}
-      <span className="pg-media-shade"/>
-      <span className="pg-category">{urgent?(fa?"خبر فوری":"Breaking"):getCategoryLabel(a.category,l)}</span>
-      {a.videoUrl?<span className="pg-media-icon"><Play size={16}/></span>:a.gallery&&a.gallery.length>1?<span className="pg-media-icon"><Images size={16}/></span>:null}
-    </a>
-    <div className="pg-card-copy">
-      <div className="pg-meta"><span>{getRegionLabel(a.region,l)}</span><time dateTime={a.publishedAt}>{formatShortDate(a.publishedAt,l)}</time></div>
-      {a.kicker&&<span className="pg-kicker">{a.kicker}</span>}
-      <h3><a href={href} onClick={e=>{if(open&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();open(a);}}}>{title}</a></h3>
-      {deck&&<p className="pg-deck">{deck}</p>}
-      <div className="pg-card-bottom"><a className="pg-read" href={href} onClick={e=>{if(open&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();open(a);}}}>{fa?'مطالعه خبر':'Read story'} <Arrow size={16}/></a>
-        {props.onToggleBookmark&&<button className="pg-icon" type="button" aria-label={fa?(saved?'حذف نشان خبر':'نشان کردن خبر'):(saved?'Remove bookmark':'Bookmark story')} aria-pressed={saved} onClick={()=>props.onToggleBookmark?.(a.id)}>{saved?<BookmarkCheck size={18}/>:<Bookmark size={18}/>}</button>}
+  const age=Date.now()-Date.parse(a.publishedAt);
+  const urgent=a.isBreaking && age>=0 && age<72*3600000;
+  const Arrow=fa?ArrowUpLeft:ArrowUpRight;
+  const open=onOpenArticle??onOpen;
+  function follow(e:MouseEvent<HTMLAnchorElement>){
+    if(open && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button===0){
+      e.preventDefault();
+      open(a);
+    }
+  }
+  return <article className={'folio folio-'+variant+' '+className}>
+    <a className="folio-link" href={'/news/'+encodeURIComponent(a.slug)} onClick={follow}>
+      <div className="folio-media">
+        <Cover article={a} locale={l}/>
+        {(a.videoUrl || (a.gallery?.length??0)>1) && <span className="folio-kind">
+          {a.videoUrl?<Play size={16}/>:<Images size={16}/>}
+          <span className="sr-only">{a.videoUrl?(fa?'ویدیو':'Video'):(fa?'گالری':'Gallery')}</span>
+        </span>}
       </div>
-    </div>
+      <div className="folio-text">
+        <div className="folio-meta">
+          <span data-urgent={urgent}>{urgent?(fa?'خبر فوری':'Breaking'):getCategoryLabel(a.category,l)}</span>
+          <time dateTime={a.publishedAt}>{formatRelativeTime(a.publishedAt,l)}</time>
+        </div>
+        {a.kicker&&<small>{a.kicker}</small>}
+        <h3>{title}</h3>
+        {deck&&variant!=='row'&&<p>{deck}</p>}
+        <div className="folio-end"><MapPin size={14}/>{getRegionLabel(a.region,l)}
+          <Arrow size={19}/>
+        </div>
+      </div>
+    </a>
+    {onToggleBookmark&&<button type="button" className="folio-save" aria-pressed={saved}
+      aria-label={(saved?(fa?'حذف نشان خبر':'Remove bookmark'):(fa?'نشان کردن خبر':'Bookmark story'))+' '+title}
+      onClick={()=>onToggleBookmark(a.id)}>{saved?<BookmarkCheck size={18}/>:<Bookmark size={18}/>}</button>}
   </article>;
 }
-// One visual system, compatibility exports for all existing public views.
-export const MagazineArticleCard=(p:MagazineCardProps)=><GlassNewsCard {...p}/>;
-export const MagazineLeadCard=(p:MagazineCardProps)=><GlassNewsCard {...p} variant="feature"/>;
+export const MagazineArticleCard=(p:MagazineCardProps)=><NewsCard {...p}/>;
+export const MagazineLeadCard=(p:MagazineCardProps)=><NewsCard {...p} variant="feature"/>;
 export const MagazineSecondaryCard=MagazineArticleCard;
 export const MagazinePortraitDossierCard=MagazineArticleCard;
 export const MagazineWideFeatureCard=MagazineLeadCard;
-export const MagazineIndexRowCard=(p:MagazineCardProps)=><GlassNewsCard {...p} variant="row"/>;
+export const MagazineIndexRowCard=(p:MagazineCardProps)=><NewsCard {...p} variant="row"/>;
 export const MagazineHairlineRow=MagazineIndexRowCard;

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bookmark,
   ChevronDown,
+  SlidersHorizontal,
   LayoutGrid,
   List,
   RotateCcw,
@@ -58,6 +59,7 @@ export function FrontPageEditorial({
   const [archiveQuery, setArchiveQuery] = useState('');
   const [archiveSort, setArchiveSort] = useState<'latest' | 'popular'>('latest');
   const [archiveLayout, setArchiveLayout] = useState<'grid' | 'list'>('grid');
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const pageSize = mode === 'home' ? 8 : 12;
   const [visibleCount, setVisibleCount] = useState(pageSize);
 
@@ -289,52 +291,16 @@ export function FrontPageEditorial({
               'radial-gradient(ellipse 55% 42% at 15% 18%, rgba(212, 168, 91, 0.08), transparent 70%), radial-gradient(ellipse 48% 38% at 85% 62%, rgba(154, 107, 39, 0.065), transparent 70%)',
           }}
         />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
-        {mode === 'home' && (
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-6 sm:pb-8 mb-8 sm:mb-10 border-b-[0.5px] border-[#D9CEBC]/85 dark:border-[#D4A85B]/16">
-            <div>
-              <div className="flex items-center gap-2.5 mb-2">
-                <span className="w-4 h-[1.5px] bg-[#9A6B27] dark:bg-[#E8C680] rounded-full" />
-                <p className="text-xs font-bold text-[#9A6B27] dark:text-[#E8C680]">
-                  {locale === 'fa' ? 'میزهای خبری و جغرافیای منطقه' : 'Regional Desks & Archive'}
-                </p>
-              </div>
-              <h2
-                className={`font-editorial-display text-2xl sm:text-4xl font-bold text-[#141210] dark:text-[#F6F2EA] ${
-                  locale === 'fa' ? 'leading-[1.4]' : 'leading-tight'
-                }`}
-              >
-                {locale === 'fa'
-                  ? 'تازه‌ترین روایت‌ها به تفکیک میز خبری'
-                  : 'Latest Dispatches by Desk'}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A5247] dark:text-[#A1AAB9]">
-              <span className="tabular-nums font-medium">
-                {locale === 'fa'
-                  ? `${formatNumber(filteredArticles.length, locale)} خبر آماده مطالعه`
-                  : `${filteredArticles.length} curated stories`}
-              </span>
-              {hasActiveFilters && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="inline-flex items-center gap-1 text-[#9A6B27] dark:text-[#E8C680] hover:underline font-bold cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>{locale === 'fa' ? 'پاک‌کردن فیلترها' : 'Reset filters'}</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Sculpted Luxury Desk Filter Bar */}
-        <div className="luxury-panel rounded-2xl p-4 sm:p-6 mb-10 sm:mb-12 space-y-4">
+        <div className="desk-wrap relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
+        {mode==='home'&&<div className="desk-heading">
+          <h2>{locale==='fa'?'تازه‌ترین خبرها':'Latest news'}</h2>
+          <i/>
+          {hasActiveFilters&&<button type="button" onClick={resetFilters}><RotateCcw size={14}/>{locale==='fa'?'بازنشانی':'Reset'}</button>}
+          <button type="button" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen} aria-controls="news-filters">
+            <SlidersHorizontal size={16}/>{locale==='fa'?'فیلتر خبرها':'Filters'}
+          </button>
+        </div>}
+        <div id="news-filters" hidden={mode==='home'&&!filtersOpen} className="luxury-panel rounded-2xl p-4 sm:p-6 mb-10 sm:mb-12 space-y-4">
           <div
             role="tablist"
             aria-label={locale === 'fa' ? 'فیلتر میزهای خبری' : 'Filter by news desk'}
@@ -438,9 +404,15 @@ export function FrontPageEditorial({
           </div>
         </div>
 
-        {/* Main 8-Col Magazine Grid/List + 4-Col Side Rail */}
+        {mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&
+          <div className="desk-top">
+            {filteredArticles.slice(0,4).map(article=>
+              <MagazineArticleCard key={article.id} article={article} locale={locale}
+                isSaved={bookmarkedIds.includes(article.id)} onOpen={onOpenArticle} onToggleBookmark={onToggleBookmark}/>
+            )}
+          </div>}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          <div className="lg:col-span-8">
+          <div className={mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&filteredArticles.length<=4?'hidden':'lg:col-span-8 min-w-0'}>
             {filteredArticles.length === 0 ? (
               <div className="luxury-panel rounded-2xl py-16 sm:py-20 px-6 sm:px-8 text-center">
                 <p className="font-editorial-display text-2xl font-bold text-[#141210] dark:text-[#F6F2EA] mb-3">
@@ -477,25 +449,11 @@ export function FrontPageEditorial({
               </div>
             ) : mode === 'home' && !hasActiveFilters ? (
               <div className="space-y-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7 lg:gap-8">
-                  {filteredArticles.slice(0, Math.min(4, visibleCount)).map((article, idx) => (
-                    <MagazineArticleCard
-                      key={article.id}
-                      article={article}
-                      locale={locale}
-                      index={idx}
-                      isSaved={bookmarkedIds.includes(article.id)}
-                      onOpen={onOpenArticle}
-                      onToggleBookmark={onToggleBookmark}
-                    />
-                  ))}
-                </div>
-
                 {filteredArticles.length > 4 && visibleCount > 4 && (
                   <div>
                     <div className="flex items-center justify-between mb-3 px-1">
                       <span className="text-[11px] font-bold tracking-wider uppercase text-[#8F6321] dark:text-[#ECC983]">
-                        {locale === 'fa' ? 'فهرست روزنامه‌ای روایت‌ها' : 'BROADSHEET DISPATCH LEDGER'}
+                        {locale === 'fa' ? 'خبرهای بیشتر' : 'More news'}
                       </span>
                       <span className="text-xs text-[#5B5246] dark:text-[#A3ADBF] font-mono-tabular">
                         {formatNumber(Math.min(visibleCount, filteredArticles.length) - 4, locale)}
@@ -565,13 +523,13 @@ export function FrontPageEditorial({
           </div>
 
           {/* 4-Col Refined Side Rail */}
-          <aside className="lg:col-span-4 space-y-6 sm:space-y-8">
+          <aside className={mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&filteredArticles.length<=4?'lg:col-span-12 grid md:grid-cols-2 gap-6':'lg:col-span-4 space-y-6 sm:space-y-8'}>
             <div className="luxury-panel rounded-2xl overflow-hidden">
               <div className="h-[1px] w-full gold-hairline" />
               <div className="p-6 sm:p-7">
                 <div className="flex items-center justify-between pb-4 mb-5 border-b-[0.75px] border-[#D9CEBC]/80 dark:border-[#D4A85B]/16">
                   <h3 className="font-editorial-display text-xl font-bold text-[#141210] dark:text-[#F6F2EA]">
-                    {locale === 'fa' ? 'پربازدیدترین روایت‌ها' : 'Most Read'}
+                    {locale === 'fa' ? 'پربازدیدترین‌ها' : 'Most Read'}
                   </h3>
                   <span className="text-xs text-[#9A6B27] dark:text-[#E8C680]">
                     {locale === 'fa' ? '۳۰ روز اخیر' : 'Last 30 Days'}

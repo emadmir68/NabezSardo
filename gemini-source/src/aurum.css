@@ -1,107 +1,223 @@
-/* Homepage palette. The reader and the studio keep their own surfaces. */
+/* A restrained ink and champagne palette for the front page. */
 .pg-site.aurum {
-  --ns-bg:#eff2ed; --ns-ink:#102e31; --ns-muted:#465a59; --ns-gold:#80531a;
-  --ns-border:#284c4930; --ns-surface:#ffffffb8;
-  --pg-accent:var(--ns-gold); --pg-ink:var(--ns-ink); --pg-muted:var(--ns-muted);
-  --pg-edge:var(--ns-border); --pg-surface:var(--ns-surface);
-  --pg-shadow:0 12px 32px #042c320e,inset 0 1px #ffffff90;
+  --ns-bg:#f5f2eb; --ns-ink:#192137; --ns-muted:#545e6d; --ns-gold:#85531d;
+  --ns-border:#26375925; --ns-surface:#fffdf9ce;
+  --pg-ink:var(--ns-ink); --pg-muted:var(--ns-muted); --pg-accent:var(--ns-gold);
+  --pg-surface:var(--ns-surface); --pg-edge:var(--ns-border);
+  --pg-shadow:0 12px 30px #1e29440d,inset 0 1px #ffffffb3;
+  --shine:#fff9; --glow:#dbc29755;
+  background:radial-gradient(ellipse at 4% 28%,#e0e6f0,transparent 58%) fixed,
+    radial-gradient(ellipse at 98% 38%,var(--glow),transparent 56%) fixed,var(--ns-bg);
   color:var(--ns-ink);
-  background:radial-gradient(ellipse at 14% 12%,#f6dfbd,transparent 45%),linear-gradient(130deg,#d9eae7,#f8f6f1) fixed;
 }
 .dark .pg-site.aurum {
-  --ns-bg:#071317; --ns-ink:#faf6ed; --ns-muted:#bad0d0; --ns-gold:#f3cf92;
-  --ns-border:#cdf7ed30; --ns-surface:#17343586;
-  --pg-shadow:0 16px 38px #0003,inset 0 1px #fff2;
-  background:radial-gradient(ellipse at 95% 23%,#18474b,transparent 52%) fixed,
-    radial-gradient(ellipse at 3% 56%,#493722aa,transparent 47%) fixed,#071317;
+  --ns-bg:#080d19; --ns-ink:#faf8f3; --ns-muted:#bdc6d9; --ns-gold:#f0cc91;
+  --ns-border:#bac9ee2e; --ns-surface:#151f35ab;
+  --shine:#ffffff0b; --glow:#92613938;
+  --pg-shadow:0 18px 48px #02051238,inset 0 1px #ffffff14;
+  background:radial-gradient(ellipse at 5% 26%,#233758,transparent 56%) fixed,
+    radial-gradient(ellipse at 95% 43%,var(--glow),transparent 51%) fixed,var(--ns-bg);
 }
-.aurum .pg-live-header {background:linear-gradient(var(--ns-bg),transparent);padding-bottom:0}
-.aurum .pg-header,.aurum .pg-ticker,.aurum .pg-edition {max-width:1300px}
-.aurum .pg-header,.aurum .pg-hero-rail button,.aurum .pg-card {
-  background:linear-gradient(135deg,#fff1,transparent 62%),var(--pg-surface);
-  border:1px solid var(--pg-edge);box-shadow:var(--pg-shadow);
-  backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);
+.aurum .pg-live-header {
+  padding:0 clamp(14px,4vw,70px); background:color-mix(in srgb,var(--ns-bg) 86%,transparent);
+  backdrop-filter:blur(24px); border-bottom:1px solid var(--ns-border);
 }
-.aurum .pg-header {padding:10px 20px;border-radius:22px}
-.aurum .pg-header-compact .pg-header {padding-block:6px;background:color-mix(in srgb,var(--ns-bg) 85%,transparent)}
-.aurum .pg-nav a {font-size:14px;color:var(--ns-ink)}
-.aurum .pg-nav a[aria-current=page]{color:var(--ns-gold);background:transparent;box-shadow:inset 0 -2px var(--ns-gold);border-radius:0}
-.aurum .pg-primary {border-radius:32px;background:linear-gradient(110deg,#f9e6ba,#d8b073);color:#182321;box-shadow:inset 0 1px #fffa,0 6px 24px #cea25d20}
-.aurum .pg-icon {border-radius:50%;background:#ffffff08}
-.aurum .pg-ticker {background:color-mix(in srgb,var(--ns-bg) 84%,transparent);backdrop-filter:blur(18px);border:0;border-radius:12px;padding:3px 16px;font-size:13px}
-.aurum .pg-ticker-label {color:var(--ns-gold)}
+.aurum .pg-header,.aurum .pg-ticker,.aurum .pg-edition,.aurum .desk-wrap,.aurum .pg-hero-wrap {
+  max-width:1300px; margin-inline:auto;
+}
+.aurum .pg-header,.aurum .pg-ticker {
+  border-radius:0; background:none; box-shadow:none; border:none; backdrop-filter:none;
+}
+.aurum .pg-header {padding:16px 0;gap:12px}
+.aurum .pg-header-compact .pg-header {padding-block:8px}
+.aurum .pg-header-shell:has(.pg-ticker) .pg-edition {display:none}
+.aurum .pg-brand>span>span:first-child {background:none;border:none;box-shadow:none;color:var(--ns-gold)}
+.aurum .pg-brand svg {width:100%;height:100%}
+.aurum .pg-brand .font-editorial-display {font-weight:920;color:var(--ns-ink)}
+.aurum .pg-nav a {font-size:14px;font-weight:650;color:var(--ns-muted)}
+.aurum .pg-nav a[aria-current=page] {background:transparent;color:var(--ns-ink);border-radius:0}
+.aurum .pg-nav a[aria-current=page]:after {
+  content:'';position:absolute;bottom:0;left:34%;right:34%;height:2px;background:var(--ns-gold)
+}
+.aurum .pg-nav a:hover,.aurum .pg-icon:hover {color:var(--ns-gold)}
+.aurum .pg-icon {border-radius:50%;border-color:transparent;background:none}
+.aurum .pg-primary {
+  background:linear-gradient(110deg,#f9e3bd,#d7a564);color:#171727;box-shadow:inset 0 1px #fff8;
+  border:1px solid #d5b784;border-radius:14px;font-weight:800;
+}
+.aurum .pg-ticker {padding:4px 0;gap:14px;min-height:44px;margin:0;font-size:13px;border-top:1px solid var(--ns-border);margin-inline:auto}
+.aurum .pg-ticker-label,.wire-clock {display:flex;align-items:center;color:var(--ns-gold);white-space:nowrap;gap:8px}
+.pg-site:not(.aurum) .wire-clock {display:none}
+.wire-clock {font-variant-numeric:tabular-nums;font-size:12px;color:var(--ns-muted);border-inline-start:1px solid var(--ns-border);padding-inline-start:18px}
+.wire-clock b {color:var(--ns-ink)}
+.aurum .pg-ticker a {color:var(--ns-ink)}
 .ticker-pause {padding:8px;cursor:pointer;flex:none}
-.aurum .pg-hero-wrap {margin-top:14px}
-.aurum .pg-hero-v2 {
-  --pg-ink:#fffaf0;--pg-accent:#f6d79d;--pg-muted:#e0eae8;
-  display:flex;align-items:center;min-height:clamp(460px,38vw,580px);
-  background:linear-gradient(130deg,#193537,#09191c);border:1px solid #fff4;border-radius:30px;
-  box-shadow:0 25px 60px #02181d38;overflow:hidden;
+.wire-pulse path {stroke-dasharray:72;animation:draw-pulse 4s infinite}
+@keyframes draw-pulse {0%{stroke-dashoffset:72}40%,100%{stroke-dashoffset:0}}
+.aurum .pg-hero-wrap,.aurum .desk-wrap {
+  width:calc(100% - 2 * clamp(14px,4vw,70px));padding:0;
 }
-.aurum .pg-hero-image {position:absolute;inset:0;display:block;background:transparent}
-.aurum .pg-hero-photo {object-position:50% 48%}
-.aurum .pg-hero-gradient {position:absolute;inset:0;background:linear-gradient(270deg,#04171af7 0%,#07191cd9 29%,#061a1d70 51%,transparent 77%),linear-gradient(0deg,#00131599,transparent 38%)}
-[dir=ltr] .aurum .pg-hero-gradient {transform:scaleX(-1)}
-.aurum .pg-hero-copy {position:relative;background:none;width:53%;padding:clamp(30px,4vw,68px);gap:13px;pointer-events:none}
-.aurum .pg-hero-copy :is(a,button) {pointer-events:auto}
-.aurum .pg-hero h1 {font-size:clamp(32px,3.55vw,56px);font-weight:860;line-height:1.52;text-shadow:0 3px 18px #0004}
-.aurum .pg-hero h1 a,.aurum .pg-hero-copy p,.aurum .pg-hero-rail strong,.aurum .pg-kicker {
+.aurum .pg-hero-wrap {margin-top:24px}
+.aurum .pg-hero-v2,.folio,.aurum .luxury-panel {
+  background:linear-gradient(125deg,var(--shine,#ffffff0b),transparent 75%),var(--pg-surface);
+  border:1px solid var(--pg-edge);box-shadow:var(--pg-shadow);
+  backdrop-filter:blur(22px) saturate(130%);
+}
+.aurum .pg-hero-v2 {
+  --pg-ink:var(--ns-ink);--pg-muted:var(--ns-muted);--pg-accent:var(--ns-gold);
+  --pg-edge:var(--ns-border);--pg-surface:var(--ns-surface);
+  display:grid;grid-template-columns:1fr 1fr;min-height:0;border-radius:25px;padding:12px;
+  color:var(--pg-ink);overflow:hidden;
+}
+.aurum .pg-hero-v2:before {
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse 42% 70% at 92% -26%,var(--glow),transparent);
+}
+.aurum .pg-hero-image {grid-column:2;grid-row:1;align-self:stretch;border-radius:16px;min-height:310px;aspect-ratio:auto}
+.aurum .pg-hero-gradient {background:linear-gradient(0deg,#02081759,transparent 26%)}
+.aurum .pg-hero-copy {
+  grid-column:1;grid-row:1;padding:clamp(20px,2.4vw,36px) clamp(18px,3vw,48px);
+  gap:12px;background:none;
+}
+.aurum-selection,.desk-heading,.desk-heading button {display:flex;align-items:center;gap:10px}
+.aurum-selection {color:var(--pg-accent);font-weight:800;font-size:14px}
+.aurum-selection:after {content:'';height:1px;width:62px;background:linear-gradient(90deg,transparent,currentColor)}
+.aurum .pg-hero-eyebrow {order:4;gap:12px;font-size:12px}
+.aurum .pg-hero-eyebrow>*+* {border-inline-start:1px solid var(--pg-edge);padding-inline-start:12px}
+.aurum .pg-hero h1 {
+  font-size:clamp(27px,2.65vw,41px);font-weight:900;line-height:1.55;letter-spacing:-.02em;
+}
+.aurum .pg-hero h1 a,.aurum .pg-hero-copy p,.folio h3,.folio p,.folio small,.aurum .pg-kicker {
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
 }
 .aurum .pg-hero h1 a {-webkit-line-clamp:3}
+.aurum .pg-hero-copy p {font-size:15px;line-height:1.95}
 .aurum .pg-kicker {-webkit-line-clamp:1}
-.aurum .pg-hero-copy p {font-size:16px;line-height:2;text-shadow:0 1px 5px #0008}
-.aurum-selection {display:flex;align-items:center;gap:12px;color:var(--pg-accent);font-weight:800;font-size:15px}
-.aurum-selection i {width:42px;height:1px;background:currentColor}
-.aurum .pg-hero-eyebrow {font-size:13px}
-.aurum .pg-hero-eyebrow span:first-child {color:inherit;border-inline-end:1px solid #fff6;padding-inline-end:12px}
-.aurum .pg-hero-actions {margin-top:6px;gap:12px}
-.aurum .pg-hero-actions .pg-primary {padding:13px 23px;font-size:14px}
-.aurum .pg-hero .pg-icon {color:white;border-color:#fff4;background:#fff1}
-.aurum .pg-hero-controls,.aurum-caption {
-  position:absolute;inset-inline-end:28px;bottom:28px;border:1px solid #ffffff50;border-radius:40px;
-  padding:6px;background:#06151785;backdrop-filter:blur(18px);box-shadow:inset 0 1px #fff2;
+.aurum .pg-hero-actions {order:5;gap:12px;align-items:center;margin-top:8px}
+.aurum .pg-hero-actions .pg-primary {padding:11px 20px;font-size:14px;gap:18px}
+.aurum .pg-hero-actions .pg-icon {border-color:var(--pg-edge)}
+.aurum .pg-hero-controls,.aurum-caption,.folio-save,.folio-kind,.folio-label {
+  position:absolute;border:1px solid #ffffff50;background:#0b112499;color:white;
+  backdrop-filter:blur(18px);box-shadow:inset 0 1px #fff2;
 }
-.aurum-caption {bottom:auto;top:24px;padding:5px 12px;font-size:11px;color:white}
-.aurum .pg-hero-controls .pg-icon {border:none;background:none;min-width:36px;min-height:36px;padding:6px}
-.aurum .pg-dots button:after {inset:13px 2px}
-.aurum .pg-hero-rail {gap:16px;margin-top:18px}
-.aurum .pg-hero-rail button {
-  grid-template-columns:clamp(76px,7vw,108px) minmax(0,1fr) 20px;
-  grid-template-rows:auto auto;align-content:center;column-gap:14px;
-  padding:12px;border-radius:21px;transition:border-color .2s,background-color .2s;
+.aurum .pg-hero-controls {bottom:26px;inset-inline-end:26px;padding:4px;gap:5px;border-radius:30px}
+.aurum .pg-hero-controls .pg-icon {color:white;min-width:34px;min-height:34px;padding:4px}
+.aurum .pg-dots button:after {background:#fff}
+.aurum .pg-dots button[aria-pressed=true]:after {background:#f6cb84}
+.aurum-caption {top:14px;inset-inline-start:14px;padding:4px 10px;font-size:11px;border-radius:8px}
+.aurum .pg-frontpage section>div[aria-hidden] {display:none}
+.desk-heading {margin:30px 0 18px;gap:18px}
+.desk-heading h2 {font-size:clamp(21px,2vw,29px);font-weight:900}
+.desk-heading i {height:1px;background:var(--pg-edge);flex:1}
+.desk-heading button {color:var(--pg-muted);font-size:13px;cursor:pointer;min-height:40px}
+.desk-heading button:hover,.desk-heading button[aria-expanded=true] {color:var(--pg-accent)}
+.aurum #news-filters[hidden] {display:none}
+.aurum #news-filters {margin-bottom:20px}
+.desk-top {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-bottom:38px}
+.desk-top:has(>article:only-child) {grid-template-columns:1fr}
+.desk-top:has(>article:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.desk-top:has(>article:nth-child(3):last-child) {grid-template-columns:repeat(3,minmax(0,1fr))}
+.aurum .broadsheet-ledger {display:grid;gap:14px}
+.aurum :focus-visible,.folio :focus-visible {outline:2px solid var(--pg-accent);outline-offset:-3px}
+/* All article variants share one link, plus an independent save control. */
+.folio {position:relative;min-width:0;isolation:isolate;border-radius:20px;overflow:hidden;color:var(--pg-ink);transition:transform .24s,border-color .24s}
+.folio-link {display:flex;flex-direction:column;height:100%;padding:8px;text-decoration:none;color:inherit}
+.folio-media {container-type:size;position:relative;overflow:hidden;isolation:isolate;aspect-ratio:1.65;border-radius:14px;background:#17283f}
+.folio-media img,.folio-art {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .5s}
+.folio-art {
+  background-image:url('./desk-art.webp');background-size:300% 400%;background-repeat:no-repeat;
+  aspect-ratio:4/3;width:max(100%,134cqh);height:auto;inset:50% auto auto 50%;transform:translate(-50%,-50%) scale(1.025);
 }
-.aurum .pg-hero-rail .aurum-thumb {grid-row:1/3;align-self:center;width:100%;height:88px;border-radius:14px;object-fit:cover}
-.aurum .pg-hero-rail button>span {grid-column:2;align-self:end;font-size:12px}
-.aurum .pg-hero-rail strong {grid-column:2;font-size:16px;line-height:1.65;align-self:start}
-.aurum .pg-hero-rail button>svg {grid-column:3;grid-row:1/3}
-.aurum .pg-hero-rail button:hover,.aurum .pg-card:hover {border-color:var(--pg-accent)}
-.aurum :focus-visible {outline:2px solid var(--pg-accent);outline-offset:-3px}
-.aurum .pg-hero-rail .pg-image-fallback span {display:none}
-@media(max-width:1000px){
-  .aurum .pg-hero-copy {width:62%;padding:32px}
-  .aurum .pg-hero-rail {display:flex;overflow:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
-  .aurum .pg-hero-rail button {flex:1 0 290px;scroll-snap-align:start}
+.folio-label,.folio-kind {inset-inline-start:10px;bottom:10px;border-radius:8px;font-size:10px;padding:3px 8px}
+.folio-kind {inset-inline-start:auto;inset-inline-end:10px;padding:7px}
+.folio-save {
+  display:grid;place-items:center;cursor:pointer;inset-inline-end:18px;top:18px;z-index:1;
+  width:36px;height:36px;border-radius:50%;
+}
+.folio-save[aria-pressed=true],.folio-save:hover {background:#f3d09a;color:#1b2333}
+.folio-text {padding:16px 10px 8px;min-width:0;display:flex;flex-direction:column;gap:10px;flex:1}
+.folio-meta,.folio-end {display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--pg-muted);font-size:12px}
+.folio-meta {justify-content:space-between}
+.folio-meta span {font-weight:800;color:var(--pg-accent)}
+.folio-meta span[data-urgent=true] {color:#b71b30}
+.dark .folio-meta span[data-urgent=true] {color:#ff949c}
+.folio h3 {font-weight:850;font-size:clamp(18px,1.36vw,22px);line-height:1.65;-webkit-line-clamp:3;margin:0}
+.folio small {font-size:12px;-webkit-line-clamp:1;color:var(--pg-muted)}
+.folio p {font-size:14px;line-height:1.9;color:var(--pg-muted);margin:0}
+.folio-end {padding-top:12px;margin-top:auto;border-top:1px solid var(--pg-edge)}
+.folio-end svg:last-child {margin-inline-start:auto;color:var(--pg-accent)}
+.folio-row .folio-link,.folio-feature .folio-link,.desk-top>.folio:only-child .folio-link {
+  display:grid;grid-template-columns:28% minmax(0,1fr);align-items:stretch;gap:12px;
+}
+.folio-feature .folio-link {grid-template-columns:44% minmax(0,1fr)}
+.folio-row .folio-media,.folio-feature .folio-media,.desk-top>.folio:only-child .folio-media {aspect-ratio:auto;min-height:138px;max-height:300px}
+.folio-row .folio-text,.folio-feature .folio-text,.desk-top>.folio:only-child .folio-text {justify-content:center;padding:12px 10px 12px 64px}
+[dir=ltr] .folio:is(.folio-row,.folio-feature) .folio-text {padding-inline:10px 48px}
+.folio-row .folio-save,.folio-feature .folio-save,.desk-top>.folio:only-child .folio-save {background:var(--pg-surface);color:var(--pg-accent);border-color:var(--pg-edge)}
+.folio-row h3 {font-size:18px}
+.folio-row .folio-end {margin:0;padding:0;border:0}
+@media(hover:hover){
+  .folio:hover {transform:translateY(-3px);border-color:var(--pg-accent)}
+  .folio:hover img {transform:scale(1.045)}
+  .folio:hover .folio-art {transform:translate(-50%,-50%) scale(1.07)}
+}
+@media(max-width:1050px){
+  .aurum .desk-top {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .aurum .pg-hero-v2 {grid-template-columns:1.1fr 1fr}
+  .aurum .pg-hero-copy {padding:18px;gap:9px}
+  .wire-clock {display:none}
+  .aurum .pg-header-shell:has(.pg-ticker) .pg-edition {display:flex;min-height:24px}
+  .aurum .pg-header-shell.pg-header-compact .pg-edition {display:none}
 }
 @media(max-width:760px){
-  .aurum .pg-live-header {padding-inline:10px}
-  .aurum .pg-header {padding:9px;gap:4px;border-radius:16px}
+  .aurum .pg-live-header {padding-inline:12px}
+  .aurum .pg-header {padding:10px 0;gap:4px}
   .aurum .pg-header-tools,.aurum .pg-ticker {gap:4px}
-  .aurum .pg-ticker {font-size:11px;padding:2px 6px}
-  .aurum .pg-hero-wrap {padding-inline:10px;margin-top:8px}
-  .aurum .pg-hero-v2 {min-height:0;border-radius:23px;align-items:end;padding-top:clamp(190px,52vw,310px)}
-  .aurum .pg-hero-image {min-height:0;aspect-ratio:auto;height:100%}
-  .aurum .pg-hero-photo {height:70%;object-position:center}
-  .aurum .pg-hero-gradient {background:linear-gradient(0deg,#081b1f 31%,#071a1ed9 43%,transparent 68%)}
-  .aurum .pg-hero-copy {width:100%;padding:18px;gap:8px;background:linear-gradient(130deg,#ffffff10,#fff0);border-top:1px solid #fff3;backdrop-filter:blur(15px)}
-  .aurum .pg-hero h1 {font-size:clamp(24px,6.6vw,34px)}
+  .aurum .pg-ticker {font-size:12px;min-height:35px;padding:0}
+  .wire-pulse {width:22px}
+  .aurum .pg-ticker-label {gap:5px}
+  .aurum .pg-hero-wrap {margin-top:14px}
+  .aurum .pg-hero-v2 {display:flex;flex-direction:column;gap:0;padding:7px;border-radius:20px}
+  .aurum .pg-hero-image {min-height:0;aspect-ratio:1.8;border-radius:14px}
+  .aurum .pg-hero-copy {padding:14px 9px 10px;gap:8px}
+  .aurum .pg-hero h1 {font-size:clamp(22px,5.9vw,30px)}
   .aurum .pg-hero-copy p {font-size:14px}
-  .aurum .pg-hero-actions .pg-primary {padding:10px 16px}
-  .aurum .pg-hero-controls {inset-inline-end:12px;bottom:auto;top:12px;gap:2px;padding:2px}
-  .aurum .pg-dots button {width:16px}
-  .aurum-caption {top:clamp(155px,calc(52vw - 35px),275px);bottom:auto;inset-inline-end:12px;padding:3px 6px;font-size:10px}
-  .aurum .pg-hero-rail {gap:10px;margin-top:12px}
-  .aurum .pg-hero-rail button {flex-basis:min(85vw,340px);border-radius:17px;padding:9px;column-gap:9px}
-  .aurum .pg-hero-rail strong {font-size:14px}
-  .aurum .pg-hero-rail .aurum-thumb {height:72px}
+  .aurum .pg-hero-actions {margin-top:3px}
+  .aurum .pg-hero-actions .pg-primary {font-size:13px;padding:8px 14px}
+  .aurum .pg-hero-controls {inset-inline-end:15px;bottom:auto;top:15px;padding:2px;gap:1px}
+  .aurum .pg-dots button {width:14px}
+  .aurum-caption {bottom:10px;top:auto;inset-inline-start:10px}
+  .desk-heading {gap:8px;margin:18px 0 10px}
+  .desk-heading button {font-size:12px;gap:5px}
+  .desk-heading h2 {font-size:20px}
+}
+@media(max-width:650px){
+  .aurum .desk-top,.aurum .desk-top:has(>article:last-child) {grid-template-columns:1fr;gap:14px;margin-bottom:24px}
+  .folio:not(.folio-row):not(.folio-feature) .folio-link {display:flex;gap:0}
+  .folio:not(.folio-row):not(.folio-feature) .folio-media {aspect-ratio:1.95;min-height:0}
+  .folio:not(.folio-row):not(.folio-feature) .folio-text {padding:12px 8px 6px;gap:8px}
+  .folio:is(.folio-feature,.folio-row) .folio-link {grid-template-columns:30% 1fr;gap:4px}
+  .folio:is(.folio-feature,.folio-row) .folio-text {padding:8px;gap:6px}
+  .folio:is(.folio-feature,.folio-row) .folio-meta {padding-inline-end:38px}
+  .folio:is(.folio-feature,.folio-row) h3 {font-size:16px}
+  .folio:is(.folio-feature,.folio-row) .folio-save {top:11px;inset-inline-end:10px}
+  .folio:is(.folio-feature,.folio-row) .folio-label {font-size:9px;padding:2px;inset-inline-start:4px}
+  .folio:is(.folio-feature,.folio-row) .folio-kind {bottom:auto;top:6px;inset-inline-end:4px}
+}
+@media(prefers-reduced-motion:reduce){
+  .wire-pulse path {animation:none}
+  .folio,.folio:hover,.folio img,.folio:hover img {transform:none;transition:none}
+  .folio:hover .folio-art {transform:translate(-50%,-50%) scale(1.025)}
+}
+.aurum .pg-hero-copy {isolation:isolate}
+.aurum .pg-hero-copy:before {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:repeating-radial-gradient(ellipse 75% 65% at 0% 115%,transparent 0 9px,currentColor 10px,transparent 11px);
+  mask-image:radial-gradient(ellipse 70% 65% at 0% 105%,#000,transparent);
+  opacity:.18;color:var(--pg-accent)
+}
+.aurum .desk-wrap .folio-row .folio-media {max-height:unset}
+@media(max-width:650px){
+  .folio:is(.folio-row,.folio-feature) .folio-text {padding:8px}
+  .folio:is(.folio-row,.folio-feature) .folio-meta {padding-inline-end:39px}
 }
