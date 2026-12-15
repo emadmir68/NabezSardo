@@ -1,0 +1,29 @@
+name: Monitor and frontend release checks
+on:
+  push:
+    branches: [fix/monitor-performance-2026-12-15]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund && npm test
+      - name: Typecheck and build public interface
+        working-directory: gemini-source
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+      - name: Validate Cloudflare Worker
+        run: npx wrangler deploy --dry-run --outdir /tmp/worker-build
+      - name: Inspect existing live monitor (read only)
+        continue-on-error: true
+        run: |
+          curl -fsS --max-time 25 https://nabzesardo.ir/__sync/status -o /tmp/status.json
+          node -e 'const m=require("/tmp/status.json").newsMonitor; console.log(JSON.stringify(m,null,2))'

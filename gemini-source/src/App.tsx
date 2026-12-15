@@ -259,7 +259,7 @@ export default function App() {
       const cleanFeed = (res?.articles || []).filter(
         (item) => checkEditorialPolicy([item.title.fa, item.deck.fa]).allowed
       );
-      if(res){setArticles(prev=>{const full=new Map(prev.filter(a=>!a._summaryOnly).map(a=>[a.id,a]));return cleanFeed.map(a=>full.get(a.id)||a);});setDataSource('worker-d1');}
+      if(res){setArticles(prev=>{const full=new Map(prev.filter(a=>!a._summaryOnly).map(a=>[a.id,a]));return cleanFeed.map(a=>{const old=full.get(a.id);return old&&old.updatedAt===a.updatedAt?{...a,body:old.body,_summaryOnly:false}:a;});});setDataSource('worker-d1');}
       if (!res) pushToast('دریافت اخبار واقعی ممکن نشد؛ اخبار نمونه نمایش داده نمی‌شوند.', 'warning');
     });
     fetchPublicConfig().then((cfg) => {
