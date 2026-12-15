@@ -32,10 +32,11 @@ jobs:
           cp -a gemini-source/src/. /tmp/nabz-feature-restore/src/
           cp gemini-source/index.html /tmp/nabz-feature-restore/index.html
           cp gemini-source/package.json /tmp/nabz-feature-restore/package.json
+          cp gemini-source/package-lock.json /tmp/nabz-feature-restore/package-lock.json
           cp gemini-source/vite.config.ts /tmp/nabz-feature-restore/vite.config.ts
           cp gemini-source/tsconfig.json /tmp/nabz-feature-restore/tsconfig.json
           cd /tmp/nabz-feature-restore
-          npm install --legacy-peer-deps --no-audit --no-fund
+          npm ci --legacy-peer-deps --no-audit --no-fund
           npm run build
           test -f dist/index.html
           test -d dist/assets
