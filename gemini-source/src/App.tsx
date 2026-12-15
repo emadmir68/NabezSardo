@@ -3,22 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AboutView } from './components/AboutView';
-import { AdminLoginView } from './components/AdminLoginView';
-import { AdminStudio } from './components/AdminStudio';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+const AboutView=lazy(()=>import('./components/AboutView').then(m=>({default:m.AboutView})));
+const AdminLoginView=lazy(()=>import('./components/AdminLoginView').then(m=>({default:m.AdminLoginView})));
+const AdminStudio=lazy(()=>import('./components/AdminStudio').then(m=>({default:m.AdminStudio})));
 import { ArticleReader } from './components/ArticleReader';
-import { CitizenReportView } from './components/CitizenReportView';
-import { ContactView } from './components/ContactView';
-import { EditorialPolicyView } from './components/EditorialPolicyView';
-import { FollowUpView } from './components/FollowUpView';
+const CitizenReportView=lazy(()=>import('./components/CitizenReportView').then(m=>({default:m.CitizenReportView})));
+const ContactView=lazy(()=>import('./components/ContactView').then(m=>({default:m.ContactView})));
+const EditorialPolicyView=lazy(()=>import('./components/EditorialPolicyView').then(m=>({default:m.EditorialPolicyView})));
+const FollowUpView=lazy(()=>import('./components/FollowUpView').then(m=>({default:m.FollowUpView})));
 import { Footer } from './components/Footer';
 import { FrontPageEditorial } from './components/FrontPageEditorial';
 import { LiveHero } from './components/LiveHero';
 import { NotFoundView } from './components/NotFoundView';
-import { RegionsView } from './components/RegionsView';
+const RegionsView=lazy(()=>import('./components/RegionsView').then(m=>({default:m.RegionsView})));
 import { SearchModal } from './components/SearchModal';
-import { SearchPageView } from './components/SearchPageView';
+const SearchPageView=lazy(()=>import('./components/SearchPageView').then(m=>({default:m.SearchPageView})));
 import { TopBar } from './components/TopBar';
 import {
   CATEGORIES,
@@ -259,8 +259,7 @@ export default function App() {
       const cleanFeed = (res?.articles || []).filter(
         (item) => checkEditorialPolicy([item.title.fa, item.deck.fa]).allowed
       );
-      setArticles(cleanFeed);
-      setDataSource('worker-d1');
+      if(res){setArticles(prev=>{const full=new Map(prev.filter(a=>!a._summaryOnly).map(a=>[a.id,a]));return cleanFeed.map(a=>full.get(a.id)||a);});setDataSource('worker-d1');}
       if (!res) pushToast('دریافت اخبار واقعی ممکن نشد؛ اخبار نمونه نمایش داده نمی‌شوند.', 'warning');
     });
     fetchPublicConfig().then((cfg) => {
@@ -270,13 +269,12 @@ export default function App() {
         setSiteSettings((prev) => ({ ...prev, ...cfg.siteSettings }));
       }
     });
-    fetchFollowUps().then((rows) => {
-      if (active) setFollowups(rows);
-    });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
   // Resolve deep-linked /news/:slug or /n/:shortCode once articles are loaded
   useEffect(() => {
@@ -728,7 +726,7 @@ export default function App() {
         }}
       />
 
-      <main className="flex-1 w-full">
+      <main className="flex-1 w-full"><Suspense fallback={<div role="status" className="p-8 text-center">{locale==="fa"?"در حال بارگذاری…":"Loading…"}</div>}>
         {activeArticle ? (
           <ArticleReader
             article={activeArticle}
@@ -884,7 +882,7 @@ export default function App() {
             />
           </>
         )}
-      </main>
+      </Suspense></main>
 
       <Footer
         locale={locale}

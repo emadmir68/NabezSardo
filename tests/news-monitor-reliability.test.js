@@ -51,3 +51,15 @@ test('collector no longer compares publication date to previous scan timestamp',
   assert.equal(source.includes('source.latestSeenPublishedAt=source.lastCheckedAt'),false);
   assert.ok(source.includes('sourceDetailFetches>=fairDetailBudget'));
 });
+
+ test('future dates, foreign wire and blocked manual-review source cannot auto-publish',()=>{
+ assert.equal(mon.autoPublishableCandidate({...valid,publishedAt:new Date(Date.now()+3600000).toISOString()},6),false);
+ assert.equal(mon.autoPublishableCandidate({...valid,title:'کاخ سفید درباره سیاست خارجی آمریکا اعلام کرد',lead:'مقام آمریکایی درباره سیاست خارجی توضیح داد',body:'سخنگوی کاخ سفید اعلام کرد که سیاست خارجی آمریکا بر اساس تحولات جدید منطقه تغییر خواهد کرد و در آینده جزئیات بیشتری اعلام می‌شود.'},6),false);
+ assert.deepEqual(mon.selectFreshPublishIds({articles:[]},{settings:{maxPerHour:2,maxAgeHours:6},sources:[{id:'k1',type:'telegram',manualReviewRequired:true,enabled:true}],queue:[valid]},2),[]);
+ });
+ test('private notices are rejected but public weather notices remain eligible',()=>{
+ assert.equal(mon.blockedMonitoredContentReason({title:'اطلاعیه فروش ویژه خودرو'}),'advertisement');
+ assert.equal(mon.blockedMonitoredContentReason({title:'اطلاعیه فوت مرحوم رضایی'}),'obituary');
+ assert.equal(mon.blockedMonitoredContentReason({title:'دعوت نامه جشن خصوصی خانواده'}),'non-news-message');
+ assert.equal(mon.blockedMonitoredContentReason({title:'اطلاعیه هواشناسی درباره بارش برف در جنوب کرمان'}),'');
+ });
