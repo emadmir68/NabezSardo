@@ -63,3 +63,12 @@ test('collector no longer compares publication date to previous scan timestamp',
  assert.equal(mon.blockedMonitoredContentReason({title:'دعوت نامه جشن خصوصی خانواده'}),'non-news-message');
  assert.equal(mon.blockedMonitoredContentReason({title:'اطلاعیه هواشناسی درباره بارش برف در جنوب کرمان'}),'');
  });
+
+test('monitor prioritizes trusted article links, excludes external/promotional links and reads explicit publication metadata',()=>{
+ const rows=mon.parseListHtml('<a href="https://other.example/news/123456">فرماندار جیرفت درباره طرح جدید خبر داد</a><a href="/fa/about/contact">تماس با دفتر مرکزی خبرگزاری مهر</a><a href="/news/123456/خبر">فرماندار جیرفت از افتتاح طرح جدید خبر داد</a><a href="/news/123457/آگهی">اطلاعیه فروش ویژه خودرو در کرمان</a>','https://www.mehrnews.com/tag/کرمان');
+ assert.equal(rows.length,1);
+ assert.ok(rows[0].url.includes('/news/123456/'));
+ const html='<html><head><meta itemprop="datePublished" content="2026-12-15T08:00:00+03:30"></head><article><h1>خبر تازه در جیرفت</h1><p>خبر جدید درباره اجرای طرح توسعه خدمات عمومی در جنوب کرمان اعلام شد.</p></article></html>';
+ assert.equal(mon.extractArticle(html,'https://www.mehrnews.com/news/123456',{}).publishedAt,'2026-12-15T08:00:00+03:30');
+ assert.equal(mon.hasKeyword('كرمان','کرمان'),true);
+});
