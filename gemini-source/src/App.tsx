@@ -708,6 +708,8 @@ export default function App() {
   return (
     <div className={`min-h-screen flex flex-col ${effectiveView === 'studio' || effectiveView === 'admin-login' ? 'bg-[#F5F0E6] text-[#141210] dark:bg-[#07090E] dark:text-[#F6F2EA]' : 'pg-site'}`}>
       <TopBar
+        latestArticles={publishedArticles}
+        onOpenArticle={handleOpenArticle}
         activeView={effectiveView}
         onNavigate={handleNavigate}
         locale={locale}

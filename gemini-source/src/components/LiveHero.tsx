@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Pause, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Article, BreakingWireConfig, Locale } from '../types/news';
-import { cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel, resolveArticleCoverImage } from '../utils/formatters';
+import { cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel, hasRealEditorialPhoto } from '../utils/formatters';
 import { EditorialImage } from './EditorialImage';
 
 interface LiveHeroProps {
@@ -10,8 +10,9 @@ interface LiveHeroProps {
 }
 export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmarkedIds,onOpenArticle,onToggleBookmark}:LiveHeroProps) {
   const [index,setIndex]=useState(0);
-  const [playing,setPlaying]=useState(false);
+  const [playing,setPlaying]=useState(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [engaged,setEngaged]=useState(false);
+  const touch=useRef<number|null>(null);
   const fa=l==='fa', count=slides.length, current=count?index%count:0, a=slides[current];
   useEffect(()=>{
     if(!playing||engaged||count<2||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -25,10 +26,11 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
   const Arrow=fa?ArrowLeft:ArrowRight;
   if(!a)return <section className="pg-hero-wrap"><div className="pg-hero-empty"><h1>{fa?'نبض ساردو':'Nabz Sardo'}</h1><p>{fa?'رسانه مستقل خبری و تحلیلی جنوب کرمان':'Independent newsroom of South Kerman'}</p></div></section>;
   const saved=bookmarkedIds.includes(a.id);
+  const image=hasRealEditorialPhoto(a)?a.coverImage:'';
   const deck=cleanEditorialDeck(a.title[l],a.deck[l],220);
   return <section className="pg-hero-wrap" aria-label={fa?'گزیده تحریریه':'Editorial highlights'}>
     {wireText&&<div className="pg-wire"><span className={urgent?'pg-urgent':''}><i/>{wire?.label||(urgent?(fa?'خبر فوری':'Breaking'):(fa?'نبض خبر':'News desk'))}</span>{wireArticle&&!wire?<button type="button" onClick={()=>onOpenArticle(wireArticle)}>{wireText}</button>:<p>{wireText}</p>}</div>}
-    <div className="pg-hero" onPointerEnter={()=>setEngaged(true)} onPointerLeave={()=>setEngaged(false)} onFocusCapture={()=>setEngaged(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setEngaged(false);}}>
+    <div className={"pg-hero pg-hero-v2 "+(image?"pg-hero-has-photo":"pg-hero-no-photo")} onTouchStart={e=>{touch.current=e.touches[0]?.clientX??null;}} onTouchEnd={e=>{if(touch.current===null)return;const delta=(e.changedTouches[0]?.clientX??touch.current)-touch.current;touch.current=null;if(Math.abs(delta)>50)setIndex(i=>(i+(delta>0?(fa?1:-1):(fa?-1:1))+count)%count);}} onPointerEnter={()=>setEngaged(true)} onPointerLeave={()=>setEngaged(false)} onFocusCapture={()=>setEngaged(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setEngaged(false);}}>
       <div className="pg-hero-image"><EditorialImage key={a.id} src={resolveArticleCoverImage(a)} alt={a.title[l]} className="pg-hero-photo" priority/><span className="pg-hero-gradient"/><div className="pg-hero-label"><span className="pg-live-dot"/>{fa?'گزیده تحریریه':'Editor’s selection'}</div></div>
       <div className="pg-hero-copy" key={a.id}>
         <div className="pg-hero-eyebrow"><span>{getCategoryLabel(a.category,l)}</span><span>{getRegionLabel(a.region,l)}</span></div>
@@ -44,5 +46,6 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
         <button type="button" className="pg-icon" aria-label={playing?(fa?'توقف':'Pause'):(fa?'پخش خودکار':'Autoplay')} aria-pressed={playing} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
       </div>}
     </div>
+    {count>1&&<div className="pg-hero-rail">{slides.filter(s=>s.id!==a.id).slice(0,3).map(s=><button type="button" key={s.id} onClick={()=>setIndex(slides.findIndex(x=>x.id===s.id))}><span>{getCategoryLabel(s.category,l)}</span><strong>{s.title[l]}</strong><Arrow size={16}/></button>)}</div>}
   </section>;
 }
