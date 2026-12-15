@@ -1,0 +1,30 @@
+name: Monitor and frontend release checks
+on:
+  push:
+    branches: [fix/monitor-performance-2026-12-15]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund && npm test
+      - name: Typecheck and build public interface
+        working-directory: gemini-source
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+      - name: Validate Cloudflare Worker
+        run: npx wrangler deploy --dry-run --outdir /tmp/worker-build
+      - name: Inspect live monitor from D1 (read only, operational aggregates)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler d1 execute DB --remote --json --command "SELECT json_extract(value,'$.newsMonitor.settings.enabled') AS enabled, json_extract(value,'$.newsMonitor.settings.autoPublish') AS autoPublish, json_extract(value,'$.newsMonitor.settings.intervalMinutes') AS intervalMinutes, json_extract(value,'$.newsMonitor.lastRunAt') AS lastRunAt, json_extract(value,'$.newsMonitor.lastSuccessAt') AS lastSuccessAt, json_extract(value,'$.newsMonitor.lastRunResult') AS lastRunResult, json_extract(value,'$.newsMonitor.monitorRecoveryVersion') AS recoveryVersion FROM app_state WHERE key='db'; SELECT json_extract(s.value,'$.id') AS source, json_extract(s.value,'$.enabled') AS enabled, json_extract(s.value,'$.lastCheckedAt') AS lastCheckedAt, json_extract(s.value,'$.lastSuccessAt') AS lastSuccessAt, json_extract(s.value,'$.lastDiscovered') AS discovered, CASE WHEN length(coalesce(json_extract(s.value,'$.lastError'),''))>0 THEN 1 ELSE 0 END AS error, substr(coalesce(json_extract(s.value,'$.lastError'),''),1,180) AS lastError FROM app_state, json_each(app_state.value,'$.newsMonitor.sources') s WHERE app_state.key='db';" 

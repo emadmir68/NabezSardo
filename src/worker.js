@@ -601,7 +601,7 @@ async function fastArticleCachePut(pathname,body){
   }catch{}
 }
 
-const FAST_GEMINI_API_TTL_MS=15000;
+const FAST_GEMINI_API_TTL_MS=30000;
 function fastGeminiApiCacheKey(pathAndQuery){
   const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-v14");
   return new Request("https://nabzesardo.ir/__edge_api"+pathAndQuery+(pathAndQuery.includes("?")?"&":"?")+"__cv="+ver,{method:"GET"});
@@ -622,7 +622,7 @@ async function fastGeminiApiPut(pathAndQuery,body,extraHeaders={}){
       status:200,
       headers:{
         "content-type":"application/json; charset=utf-8",
-        "cache-control":"public, max-age=15",
+        "cache-control":"public, max-age=30",
         "x-nabzesardo-api-cache-age":String(Date.now()),
         ...extraHeaders
       }
@@ -2125,12 +2125,12 @@ async function runBackgroundMaintenance(){
   await withLocalState(async()=>{
     const before=await hydrateState({includeBackups:false});
     await ensureAppServer();
-    await articleTools.schedulerTick();
-    try{await newsMonitor.tick();}catch(err){console.error("news-monitor-tick",String(err?.message||err));}
-    await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
+    try{await newsMonitor.tick({recover:true});}catch(err){console.error("news-monitor-tick",String(err?.message||err));}
+    try{await articleTools.schedulerTick();}catch(err){console.error("scheduler-tick",String(err?.message||err));}
+    const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
+    if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
   });
-  await suppressPendingAutomaticPublications();
-  await drainPublications();
+  try{await suppressPendingAutomaticPublications();await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
   if(isPrimary()){
     if(automaticDistributionEnabled()){
       try{await refreshOpinionSocialWording();}catch(err){console.error("opinion-social-refresh",String(err?.message||err));}
