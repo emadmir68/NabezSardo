@@ -1,0 +1,45 @@
+name: Premium glass isolated visual preview
+on:
+  push:
+    branches: [design/premium-glass-2026]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/design/premium-glass-2026'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact design branch
+        working-directory: gemini-source
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npx tsc --noEmit
+          npm run build
+      - name: Deploy separate read-only preview Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > wrangler.glass-preview.toml <<'EOF'
+          name = "nabzesardo-premium-glass-preview"
+          main = "src/premium-glass-preview-worker.js"
+          compatibility_date = "2026-11-01"
+          workers_dev = true
+          [assets]
+          directory = "./gemini-source/dist"
+          binding = "ASSETS"
+          run_worker_first = true
+          not_found_handling = "single-page-application"
+          EOF
+          npx --yes wrangler@4.102.0 deploy --config wrangler.glass-preview.toml
+      - name: Confirm preview is available and noindex
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 https://nabzesardo-premium-glass-preview.emadmir1368.workers.dev/ -o /tmp/preview.html
+          grep -q '<div id="root"></div>' /tmp/preview.html
+          curl -fsSI https://nabzesardo-premium-glass-preview.emadmir1368.workers.dev/ | grep -i 'x-robots-tag:.*noindex'
