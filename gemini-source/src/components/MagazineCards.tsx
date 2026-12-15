@@ -48,8 +48,10 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
   const tile=panelFor(a);
+  // Crop out the car in the fire illustration unless the headline names a vehicle.
+  const flamesOnly=tile===2 && !/خودرو|اتومبیل|سواری|وانت|ماشین سواری/.test(a.title.fa);
   return <>
-    <span className="folio-art" style={{backgroundPosition:(tile%3)*50+'% '+Math.floor(tile/3)*100/3+'%'}}/>
+    <span className="folio-art" data-flames={flamesOnly} style={{backgroundPosition:(tile%3)*50+'% '+Math.floor(tile/3)*100/3+'%'}}/>
     <span className="folio-label">{locale==='fa'?'تصویرسازی':'Illustration'}</span>
   </>;
 }

@@ -230,3 +230,6 @@
 @media(max-width:760px){
   .aurum .pg-hero-image .folio-label {bottom:10px;top:auto}
 }
+
+.folio-art[data-flames=true] {width:max(180%,242cqh);top:0;transform:translateX(-50%)}
+.folio:hover .folio-art[data-flames=true] {transform:translateX(-50%)}
