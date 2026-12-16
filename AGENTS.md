@@ -85,3 +85,5 @@ The primary maintenance job generates a labelled symbolic illustration from a pu
 Keep the story creator on the live lead, cards and article reader alongside existing sharing controls. Preserve five 1080 × 1920 layouts, labelled illustrative sources, local file export, explicit user-initiated file sharing and link copy. Check long Persian headlines, mobile layout and fallback download before release.
 
 Story posters load the full article on demand. Retain the full body across numbered slides, show a retry option when only the summary is available, and keep both single-image export and an ordered ZIP of all slides.
+
+Use measured word spacing for full Persian story lines and keep paragraph endings right-aligned. Keep artwork in one frame in the glass template and allow tap-to-enlarge mobile previews without changing the saved JPEG.

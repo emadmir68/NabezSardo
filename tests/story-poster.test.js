@@ -75,3 +75,20 @@ test('A source desk name before the lead does not cause a duplicate summary',asy
   const source=['فناوری اطلاعات و ارتباطات نگرانی ها درباره هوش مصنوعی به سراسر جهان نفوذ کرده است. گزارش کامل'];
   assert.deepEqual(paragraphsForStory('تیتر خبر',lead,source),source);
 });
+
+test('Persian justification distributes a small gap and leaves sparse lines alone',async()=>{
+  const {storySpacing}=await import('../gemini-source/src/utils/storyPages.mjs');
+  assert.equal(storySpacing(838,878,8,46),5);
+  assert.equal(storySpacing(400,878,6,46),0);
+  assert.equal(storySpacing(890,878,4,46),0);
+  assert.equal(storySpacing(830,878,1,46),0);
+  assert.equal(storySpacing(700,878,4,46),46*.36);
+});
+
+test('Posters preserve paragraph endings, avoid duplicated glass art and offer preview zoom',()=>{
+  const poster=src('utils/storyPoster.ts');
+  assert.match(poster,/fa&&!plan\.endLines/);
+  assert.doesNotMatch(poster,/picture\(0,0,1080,1920\)/);
+  assert.match(src('components/StoryStudio.tsx'),/setZoom\(!zoom\)/);
+  assert.match(src('components/studio.css'),/\.story-zoom/);
+});

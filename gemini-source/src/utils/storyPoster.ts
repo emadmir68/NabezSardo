@@ -1,4 +1,4 @@
-import { paragraphsForStory, splitSlides } from './storyPages.mjs';
+import { paragraphsForStory, splitSlides, storySpacing } from './storyPages.mjs';
 import type { Article, Locale } from '../types/news';
 import { cleanEditorialDeck, formatShortDate, getCategoryLabel, getRegionLabel, isPlaceholderCoverUrl } from './formatters';
 import { tileFor } from './editorialArt.mjs';
@@ -99,11 +99,17 @@ export function planStory(a:Article,l:Locale){
   const titleStep=Math.round(size*1.42);
   const titleHeight=titleStep*lines.length;
   let bodySize=46,bodyStep=72,rows:string[]=[],capacity=0;
+  const paragraphEnds=new Set<number>();
   for(const candidate of [46,44,42,40]){
     bodySize=candidate;
     bodyStep=Math.round(candidate*1.55);
     c.font=family(candidate,500);
-    rows=[...overflow,...paragraphs.flatMap(p=>wrap(c,p,width))];
+    rows=[...overflow];
+    paragraphEnds.clear();
+    for(const paragraph of paragraphs){
+      rows.push(...wrap(c,paragraph,width));
+      paragraphEnds.add(rows.length-1);
+    }
     capacity=Math.min(10,Math.floor((1505-682-titleHeight-24)/bodyStep));
     if(rows.length<=capacity||rows.length>12)break;
   }
@@ -112,7 +118,59 @@ export function planStory(a:Article,l:Locale){
   const pages:string[][]=splitSlides(rows,Math.max(1,capacity),continuedCapacity);
   const firstHeight=titleHeight+24+pages[0].length*bodyStep;
   const top=Math.max(682,Math.min(990,1505-firstHeight));
-  return {pages,top,continuedTop,size,lines,titleStep,bodySize,bodyStep};
+  // On square illustrations the wide banner used to cut off most of the art.
+  // Reserve a square beside the headline when both fit above the text.
+  const glass=pages.map(rows=>{
+    const box=Math.min(444,1550-392-rows.length*bodyStep);
+    const headWidth=878-box-40;
+    let headSize=62,headStep=0,head:string[]=[];
+    while(headSize>=44){
+      c.font=family(headSize,900);
+      head=wrap(c,title,headWidth);
+      headStep=Math.round(headSize*1.46);
+      if(head.length*headStep+66<=box)break;
+      headSize-=2;
+    }
+    return {box,headSize,headStep,head,enabled:rows.length>=6&&box>=220&&headSize>=44};
+  });
+  let offset=0;
+  const endLines=pages.map(page=>page.map(()=>paragraphEnds.has(offset++)));
+  return {pages,top,continuedTop,size,lines,titleStep,bodySize,bodyStep,endLines,glass};
+
+}
+
+// Shape the whole line at once. Splitting Persian into separately painted words
+// changes the order of numbers, punctuation and embedded Latin text.
+function paintBodyLine(c:CanvasRenderingContext2D,value:string,x:number,y:number,width:number,size:number,justify:boolean){
+  value=value.replace(/([۰-۹٠-٩0-9]): +(?=[۰-۹٠-٩0-9]{2}(?:\s|$))/gu,'$1:');
+  const natural=c.measureText(value).width;
+  const gaps=value.split(' ').length-1;
+  const extra=justify?storySpacing(natural,width,gaps,size):0;
+  if(!extra){
+    c.fillText(value,x,y,width);
+    return;
+  }
+  c.save();
+  let text=value;
+  // Canvas wordSpacing can be missing or ignored by older embedded browsers.
+  if('wordSpacing' in c)c.wordSpacing=extra+'px';
+  let measured=c.measureText(text).width;
+  if(measured<=natural+.1){
+    const thin=c.measureText('\u200a').width;
+    if(thin>0){
+      const step=extra/thin;
+      let i=0;
+      text=value.replace(/ /g,()=>{
+        const before=Math.round(i*step);
+        return ' '+'\u200a'.repeat(Math.max(0,Math.round(++i*step)-before));
+      });
+      measured=c.measureText(text).width;
+    }
+  }
+  c.translate(x,y);
+  c.scale(Math.min(1.055,width/measured),1);
+  c.fillText(text,0,0);
+  c.restore();
 }
 
 // Draw the final and the small choice thumbnails in the same design coordinates.
@@ -156,7 +214,7 @@ export function paintStory(canvas:HTMLCanvasElement,a:Article,l:Locale,art:Artwo
   }
   c.direction=fa?'rtl':'ltr';
   rect(0,0,1080,1920,0,paper?'#f8f2e6':arch?'#112838':pulse?'#151419':'#0a1422');
-  if(!art.image && !page){
+  if(!art.image && !page && !glass){
     const graphic=paper?'#75332355':accent+'66';
     for(let i=0;i<14;i++){
       c.save();c.translate(0,300+i*7);
@@ -166,6 +224,11 @@ export function paintStory(canvas:HTMLCanvasElement,a:Article,l:Locale,art:Artwo
   }
   const top=page?Math.max(plan.continuedTop,Math.min(990,1505-plan.bodyStep*plan.pages[page].length)):plan.top;
   const edge=top-89;
+  const x=fa?979:101;
+  const align=fa?'right':'left';
+  const meta=category+'   /   '+place;
+  const header=plan.glass[page];
+  const sideHeader=glass&&header.enabled&&!!art.image;
   if(paper){
     path('M76 313H1004 M76 323H1004','#1f3238',3);
     picture(76,346,928,edge-346);
@@ -188,10 +251,30 @@ export function paintStory(canvas:HTMLCanvasElement,a:Article,l:Locale,art:Artwo
     for(let n=0;n<10;n++)path('M'+(44+n*23)+' '+(edge+55)+'l-22 52',accent,7);
     path('M0 1790H300L357 1735L420 1850L520 1697L600 1790H1080',accent+'55',3);
   }else if(glass){
-    picture(0,0,1080,1920);
-    rect(0,0,1080,1920,0,wash(0,1920,['#042320ed','#052e3460','#051a24f5']));
-    rect(50,326,980,1210,57,wash(326,1536,['#48716fdd','#0b302ef7','#09262bf7']),'#efffffc0');
-    picture(73,349,934,edge-349,35);
+    // Keep the artwork in one frame. A quiet surface separates the copy
+    // from the picture and keeps contrast constant across light/dark sources.
+    rect(0,0,1080,1920,0,wash(0,1920,['#073336','#09262e','#071922']));
+    const glow=c.createRadialGradient(120,285,0,120,285,970);
+    glow.addColorStop(0,'#52d6b740');glow.addColorStop(1,'#52d6b700');
+    rect(0,0,1080,1920,0,glow);
+    rect(50,300,980,1314,56,wash(300,1614,['#245453','#103738','#0d2b30']),'#beffeb72');
+    if(sideHeader){
+      const box=header.box;
+      const left=fa?96:984-box;
+      const titleX=fa?979:101;
+      const {head,headSize,headStep}=header;
+      const mid=338+box/2;
+      const blockHeight=headStep*head.length+54;
+      const base=mid-blockHeight/2+27;
+      rect(left-3,335,box+6,box+6,34,'#c7ffeb55');
+      picture(left,338,box,box,31);
+      label(meta,titleX,base,30,accent,align);
+      head.forEach((s,i)=>label(s,titleX,base+24+(i+1)*headStep,headSize,ink,align,900));
+      path('M101 '+(370+box)+'H979','#bfffee54');
+    }else{
+      if(art.image)picture(84,334,912,edge-334,32);
+      else path('M135 465H334L406 386L478 526L568 362L648 465H945',accent+'88',6);
+    }
   }else{
     picture(0,0,1080,top+90);
     rect(0,0,1080,top+90,0,wash(0,top+90,['#08111fe0','#0914278a','#09142747','#09142729','#0a1422f2','#0a1422']));
@@ -200,37 +283,42 @@ export function paintStory(canvas:HTMLCanvasElement,a:Article,l:Locale,art:Artwo
 
   // Brand, date, and footer stay clear of Instagram's top and bottom controls.
   const brand=fa?'نبض ساردو':'Nabz Sardo';
+  c.save();c.translate(0,glass?-31:0);
   c.save();c.translate(910,211);c.scale(2.6,2.6);c.lineJoin='round';c.lineCap='round';
   path('M4 25L12 13L18.5 20.5L24.5 11L32 25',accent+'70',1.4);
   path('M3 19.5H10.5L13.5 13.5L17.5 24.5L21.5 11L25 21H33',accent,2.2);c.restore();
   label(brand,889,278,56,ink,'right',900);
   label(date,80,271,34,ink,'left');
-  const x=fa?979:101;
-  const align=fa?'right':'left';
-  const meta=category+'   /   '+place;
+  c.restore();
   if(!style){
     font(34);
     const w=c.measureText(meta).width+66;
     rect(fa?x-w:x,top-59,w,86,43,'#0c1722e6',accent+'99');
     label(meta,fa?x-33:x+33,top,34,accent,align);
-  }else label(meta,arch?540:x,top,34,accent,arch?'center':align);
+  }else if(!sideHeader)label(meta,arch?540:x,top,34,accent,arch?'center':align);
   const {pages,lines,size,titleStep,bodySize,bodyStep}=plan;
-  if(!page)lines.forEach((s,i)=>label(s,arch?540:x,top+titleStep*(i+1),size,ink,arch?'center':align,900));
-  const bodyY=page?top:top+titleStep*lines.length+24;
-  pages[page].forEach((s,i)=>label(s,x,bodyY+bodyStep*(i+1),bodySize,secondary,align,500));
+  if(!page&&!sideHeader)lines.forEach((s,i)=>label(s,arch?540:x,top+titleStep*(i+1),size,ink,arch?'center':align,900));
+  const bodyY=sideHeader?390+header.box:page?top:top+titleStep*lines.length+24;
+  const leading=sideHeader?Math.min(bodyStep+7,(1550-bodyY)/Math.max(1,pages[page].length)):bodyStep;
+  c.textAlign=align;
+  c.fillStyle=glass?'#f1f8f6':secondary;
+  font(bodySize,500);
+  pages[page].forEach((s,i)=>paintBodyLine(c,s,x,bodyY+leading*(i+1),878,bodySize,fa&&!plan.endLines[page][i]));
+  const footer=glass?1708:1644;
+  const rule=footer-77;
   if(pages.length>1){
     const count=new Intl.NumberFormat(fa?'fa-IR':'en-US');
     const pageLabel=fa?count.format(page+1)+' از '+count.format(pages.length):String(page+1)+' of '+pages.length;
-    label(pageLabel,540,1644,33,accent);
+    label(pageLabel,540,footer,33,accent);
     const left=fa?998-916*(page+1)/pages.length:82;
-    rect(82,1567,916,5,2,paper?'#15282e60':'#ffffff50');
-    rect(left,1567,916*(page+1)/pages.length,5,2,accent);
-  }else path('M82 1570H998',paper?'#15282e60':'#ffffff50');
+    rect(82,rule,916,5,2,paper?'#15282e60':'#ffffff50');
+    rect(left,rule,916*(page+1)/pages.length,5,2,accent);
+  }else path('M82 '+rule+'H998',paper?'#15282e60':'#ffffff50');
   c.direction='ltr';
-  label('nabzesardo.ir',82,1644,40,ink,'left');
+  label('nabzesardo.ir',82,footer,40,ink,'left');
   c.direction=fa?'rtl':'ltr';
   const credit=art.kind==='ai'?(fa?'تصویرسازی با هوش مصنوعی':'AI illustration'):art.kind==='art'?(fa?'تصویرسازی':'Illustration'):'';
-  label(credit||(fa?'ساردوئیه  ·  جنوب کرمان':'South Kerman'),998,1643,31,paper?ink:secondary,'right',500);
+  label(credit||(fa?'ساردوئیه  ·  جنوب کرمان':'South Kerman'),998,footer,31,paper?ink:secondary,'right',500);
 }
 
 export async function exportPoster(canvas:HTMLCanvasElement,id:string,style:number,page=0){

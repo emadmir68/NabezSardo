@@ -83,3 +83,10 @@ export async function storyZip(files){
   end.setUint32(12,centralSize,true);end.setUint32(16,offset,true);
   return new File([...parts,...directory,end.buffer],'nabzesardo-stories.zip',{type:'application/zip'});
 }
+
+// Allow small spacing changes between words only. Avoid stretching sparse
+// lines such as dates and short captions into large, distracting gaps.
+export function storySpacing(natural,width,gaps,size){
+  if(gaps<2||natural<width*.79||natural>=width)return 0;
+  return Math.min((width-natural)/gaps,size*.36);
+}

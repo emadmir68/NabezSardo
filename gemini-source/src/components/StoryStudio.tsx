@@ -1,7 +1,7 @@
 import { fetchLiveArticleByKey } from '../services/api';
 import { storyZip } from '../utils/storyPages.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Download, Instagram, Link, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Download, Instagram, Link, ZoomIn, ZoomOut, X } from 'lucide-react';
 import type { Article, Locale } from '../types/news';
 import { exportPoster, layouts, paintStory, planStory, recommended, storyArtwork, storyFonts } from '../utils/storyPoster';
 import './studio.css';
@@ -21,6 +21,7 @@ export default function StoryStudio({article:a,locale:l,close}:{article:Article;
   const saveTip=msg('پوستر را ذخیره کن و از گالری در استوری اینستاگرام انتخاب کن.','Save the poster, then choose it from your gallery in Instagram Stories.');
   const [story,setStory]=useState<Article>();
   const [page,setPage]=useState(0);
+  const [zoom,setZoom]=useState(false);
   const [packing,setPacking]=useState(false);
   const [reload,retry]=useState(0);
   const plan=useMemo(()=>story?planStory(story,l):null,[story,l]);
@@ -115,15 +116,19 @@ export default function StoryStudio({article:a,locale:l,close}:{article:Article;
   }
   const native=typeof navigator.share==='function'&&typeof navigator.canShare==='function';
   return <dialog className="story-studio" ref={dialog} dir={fa?'rtl':'ltr'} aria-labelledby="story-title"
-    onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget)close()}}
+    onCancel={e=>{e.preventDefault();if(zoom)setZoom(false);else close()}} onClick={e=>{if(e.target===e.currentTarget)close()}}
     onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
-    <div className={multi?"story-shell story-sequence":"story-shell"}>
+    <div className={"story-shell"+(multi?" story-sequence":"")+(zoom?" story-zoom":"")}>
       <div className="story-bar">
         <h2 id="story-title"><Instagram size={23}/>{msg('استوری اینستاگرام','Instagram Story')}</h2>
         <button type="button" aria-label={msg('بستن','Close')} onClick={close}><X size={21}/></button>
       </div>
       <div className="story-display">
         <canvas ref={preview} width={1080} height={1920} role="img" aria-label={story&&plan?[story.title[l],...plan.pages[page]].join(" "):a.title[l]}/>
+        {art&&<button type="button" className="story-enlarge" onClick={()=>setZoom(!zoom)}
+          aria-label={zoom?msg('کوچک کردن پیش‌نمایش','Shrink preview'):msg('بزرگ کردن پیش‌نمایش','Enlarge preview')}>
+          {zoom?<ZoomOut size={18}/>:<ZoomIn size={18}/>}
+        </button>}
         {!art&&!error&&<span role="status">{msg('آماده‌سازی پوستر…','Preparing poster…')}</span>}
       </div>
       <div className="story-picks">
