@@ -84,26 +84,22 @@
 .aurum-selection:after {content:'';height:1px;width:62px;background:linear-gradient(90deg,transparent,currentColor)}
 .aurum .pg-hero-eyebrow {order:4;gap:12px;font-size:12px}
 .aurum .pg-hero-eyebrow>*+* {border-inline-start:1px solid var(--pg-edge);padding-inline-start:12px}
-.aurum .pg-hero h1 {
+.aurum .pg-hero :is(h1,.lead-size) {
   font-size:clamp(27px,2.65vw,41px);font-weight:900;line-height:1.55;letter-spacing:-.02em;
 }
-.aurum .pg-hero h1 a,.aurum .pg-hero-copy p,.folio h3,.folio p,.folio small,.aurum .pg-kicker {
+.aurum .pg-hero h1 a,.aurum .lead-size,.aurum .pg-hero-copy p,.folio h3,.folio p,.folio small,.aurum .pg-kicker {
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
 }
-.aurum .pg-hero h1 a {-webkit-line-clamp:3}
+.aurum .pg-hero h1 a,.aurum .pg-hero .lead-size {-webkit-line-clamp:3}
 .aurum .pg-hero-copy p {font-size:15px;line-height:1.95}
 .aurum .pg-kicker {-webkit-line-clamp:1}
 .aurum .pg-hero-actions {order:5;gap:12px;align-items:center;margin-top:8px}
 .aurum .pg-hero-actions .pg-primary {padding:11px 20px;font-size:14px;gap:18px}
 .aurum .pg-hero-actions .pg-icon {border-color:var(--pg-edge)}
-.aurum .pg-hero-controls,.aurum .pg-hero-image .folio-label,.folio-save,.folio-kind,.folio-label {
+.aurum .pg-hero-image .folio-label,.folio-save,.folio-kind,.folio-label {
   position:absolute;border:1px solid #ffffff50;background:#0b112499;color:white;
   backdrop-filter:blur(18px);box-shadow:inset 0 1px #fff2;
 }
-.aurum .pg-hero-controls {bottom:26px;inset-inline-end:26px;padding:4px;gap:5px;border-radius:30px}
-.aurum .pg-hero-controls .pg-icon {color:white;min-width:34px;min-height:34px;padding:4px}
-.aurum .pg-dots button:after {background:#fff}
-.aurum .pg-dots button[aria-pressed=true]:after {background:#f6cb84}
 .aurum .pg-hero-image .folio-label {top:14px;inset-inline-start:14px;padding:4px 10px;font-size:11px;border-radius:8px}
 .aurum .pg-frontpage section>div[aria-hidden] {display:none}
 .desk-heading {margin:30px 0 18px;gap:18px}
@@ -179,13 +175,10 @@
   .aurum .pg-hero-v2 {display:flex;flex-direction:column;gap:0;padding:7px;border-radius:20px}
   .aurum .pg-hero-image {min-height:0;aspect-ratio:1.8;border-radius:14px}
   .aurum .pg-hero-copy {padding:14px 9px 10px;gap:8px}
-  .aurum .pg-hero h1 {font-size:clamp(22px,5.9vw,30px)}
+  .aurum .pg-hero :is(h1,.lead-size) {font-size:clamp(22px,5.9vw,30px)}
   .aurum .pg-hero-copy p {font-size:14px}
   .aurum .pg-hero-actions {margin-top:3px}
   .aurum .pg-hero-actions .pg-primary {font-size:13px;padding:8px 14px}
-  .aurum .pg-hero-controls {inset-inline-end:15px;bottom:auto;top:15px;padding:2px;gap:1px}
-  .aurum .pg-dots button {width:14px}
-  .aurum .pg-hero-image .folio-label {bottom:10px;top:auto;inset-inline-start:10px}
   .desk-heading {gap:8px;margin:18px 0 10px}
   .desk-heading button {font-size:12px;gap:5px}
   .desk-heading h2 {font-size:20px}
@@ -226,6 +219,72 @@
 .folio-mini {position:relative;display:block;width:76px;height:68px;flex:none;border-radius:12px;overflow:hidden}
 .folio-mini img {height:100%;width:100%;object-fit:cover}
 .folio-mini .folio-label {padding:1px 4px;bottom:3px;inset-inline-start:3px;font-size:9px}
-@media(max-width:760px){
-  .aurum .pg-hero-image .folio-label {bottom:10px;top:auto}
+
+/* Live headlines. The active progress bar is also the slideshow clock. */
+.aurum .pg-hero-v2 {--lead-cycle:8s;--lead-state:paused}
+.aurum .pg-hero-v2[data-running=true] {--lead-state:running}
+body:has(dialog[open]) .aurum .pg-hero-v2 {--lead-state:paused}
+.aurum .pg-hero-image>a,.lead-frame {position:absolute;inset:0;display:block}
+.lead-frame {opacity:0;transition:opacity .55s ease;pointer-events:none}
+.lead-frame[data-active=true] {opacity:1;z-index:1}
+.aurum .lead-frame img {display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:none}
+.aurum .pg-hero-image:has(.pg-hero-controls) .pg-hero-gradient {
+  z-index:2;background:linear-gradient(0deg,#030a1ae6,transparent min(130px,50%))
+}
+.aurum .pg-hero-image .folio-label {top:12px;bottom:auto}
+.aurum .pg-hero-controls {
+  z-index:3;inset:auto 16px 14px;display:flex;gap:8px;align-items:center;color:#fff;
+}
+.aurum .pg-hero-controls .pg-icon {
+  width:40px;height:40px;min-width:40px;min-height:40px;flex:none;padding:0;
+  background:#101a2d70;border:1px solid #fff5;backdrop-filter:blur(16px);
+  color:white;box-shadow:inset 0 1px #fff2
+}
+.aurum .pg-hero-controls .pg-icon:hover {background:#fff3}
+.aurum .pg-hero-controls .lead-play {color:#ffe0a8}
+.lead-count {font-size:13px;font-variant-numeric:tabular-nums;color:#ffffffbf;white-space:nowrap;letter-spacing:.035em}
+.lead-count b {font-weight:800;font-size:16px;color:#fff}
+.lead-tracks {display:flex;flex:1;min-width:0;margin-inline:6px}
+.lead-tracks button {height:40px;position:relative;cursor:pointer;flex:1;padding:0}
+.lead-tracks button:before,.lead-tracks i {content:'';position:absolute;inset:calc(50% - 2px) 2px;height:4px;border-radius:4px;background:#ffffff59}
+.lead-tracks button[data-past=true]:before {background:#fff}
+.lead-tracks button[aria-pressed=true]:before {background:#ffda8ea6}
+.lead-tracks i {background:#ffdb97;transform-origin:left;animation:lead-time var(--lead-cycle) linear both;animation-play-state:var(--lead-state)}
+[dir=rtl] .lead-tracks i {transform-origin:right}
+.lead-tracks button[aria-pressed=false]:hover:before {background:#fff9}
+.lead-tracks button:focus-visible {outline:2px solid #ffdb97;outline-offset:-2px;border-radius:6px}
+.lead-signal {width:9px;height:9px;background:#c73041;border-radius:50%;margin-inline:5px;color:#e04a54;box-shadow:0 0 0 4px #e04a5426}
+.dark .lead-signal {background:#ff746d}
+.lead-stack {display:grid;min-width:0}
+.lead-text {grid-area:1/1;align-self:center;display:grid;gap:10px;min-width:0}
+.lead-text[aria-hidden=true] {visibility:hidden;pointer-events:none}
+.aurum .lead-size {text-wrap:balance;font-family:inherit}
+@keyframes lead-time {from{transform:scaleX(.06)}to{transform:scaleX(1)}}
+@keyframes lead-drift {from{transform:scale(1.005)}to{transform:scale(1.075)}}
+@keyframes lead-air {0%,100%{box-shadow:0 0 0 3px #f5565926}50%{box-shadow:0 0 0 7px #f5565908}}
+@media(prefers-reduced-motion:no-preference) {
+  .aurum .lead-frame[data-active=true] img {
+    animation:lead-drift var(--lead-cycle) linear both;animation-play-state:var(--lead-state);
+  }
+  .lead-text[aria-hidden=false] {animation:pg-reveal .48s ease both}
+  .lead-signal {animation:lead-air 2s ease-in-out infinite;animation-play-state:var(--lead-state)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .lead-frame {transition:none}
+}
+@container(max-width:440px) {
+  .aurum .pg-hero-controls {inset:auto 10px 8px;gap:5px}
+  .aurum .pg-hero-controls .pg-icon {min-width:36px;width:36px;min-height:36px;height:36px}
+  .lead-tracks {margin-inline:0}
+  .lead-count {font-size:11px}
+  .lead-count b {font-size:14px}
+}
+@container(max-width:330px) {
+  .lead-count {display:none}
+}
+@media(min-width:761px) and (max-width:970px) {
+  .aurum .pg-hero-actions {gap:7px}
+  .aurum .pg-hero-actions .pg-primary {padding:9px 13px;font-size:13px;gap:12px}
+  .aurum .pg-hero-actions .story-hero {width:40px;padding:0}
+  .aurum .pg-hero-actions .story-hero span {display:none}
 }

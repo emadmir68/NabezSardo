@@ -87,3 +87,6 @@ Keep the story creator on the live lead, cards and article reader alongside exis
 Story posters load the full article on demand. Retain the full body across numbered slides, show a retry option when only the summary is available, and keep both single-image export and an ordered ZIP of all slides.
 
 Use measured word spacing for full Persian story lines and keep paragraph endings right-aligned. Keep artwork in one frame in the glass template and allow tap-to-enlarge mobile previews without changing the saved JPEG.
+
+## Live homepage hero
+Keep the editor's lead first, then fill up to four positions with distinct published stories even if only one has a photograph. Keep secondary stories in the news list, respect reduced motion, and pause rotation while offscreen or while a story dialog is open.

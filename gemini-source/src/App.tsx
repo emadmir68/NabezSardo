@@ -68,6 +68,7 @@ import type {
 } from './types/news';
 import { checkEditorialPolicy } from './utils/editorialPolicy';
 import { hasRealEditorialPhoto } from './utils/formatters';
+import { selectHeroSlides } from './utils/heroSlides.mjs';
 import { syncPageSeo } from './utils/seo';
 
 const STORAGE_KEYS = {
@@ -403,25 +404,10 @@ export default function App() {
     [articles]
   );
 
-  // Prioritize featured stories, then recent South Kerman photo stories for Live Hero slides
-  const heroSlides = useMemo(() => {
-    const isLocalRegion = (a: Article) =>
-      ['sarduiyeh', 'jiroft', 'anbarabad', 'kahnuj'].includes(String(a.region || ''));
-    const now = Date.now();
-    const recent = publishedArticles.filter((a) => {
-      const stamp = Date.parse(a.publishedAt);
-      return Number.isFinite(stamp) && stamp <= now + 300000 && now - stamp <= 7 * 86400000;
-    });
-    const pool = recent.length ? recent : publishedArticles;
-    const featured = pool.filter((a) => a.featuredInHero);
-    const featuredWithPhotos = featured.filter((a) => hasRealEditorialPhoto(a));
-    if (featuredWithPhotos.length > 0) return featuredWithPhotos.slice(0, 4);
-    if (featured.length > 0) return featured.slice(0, 4);
-    const localPhotoStories = pool.filter((a) => hasRealEditorialPhoto(a) && isLocalRegion(a));
-    if (localPhotoStories.length > 0) return localPhotoStories.slice(0, 4);
-    const photoStories = pool.filter((a) => hasRealEditorialPhoto(a));
-    return photoStories.length > 0 ? photoStories.slice(0, 4) : pool.slice(0, 4);
-  }, [publishedArticles]);
+  const heroSlides = useMemo<Article[]>(
+    () => selectHeroSlides(publishedArticles, hasRealEditorialPhoto),
+    [publishedArticles]
+  );
 
   const breakingArticles = useMemo(() => {
     if (!siteSettings.showBreakingWire) return [];
@@ -869,7 +855,7 @@ export default function App() {
             )}
 
             <FrontPageEditorial
-              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => !heroSlides.some(s => s.id === a.id)) : publishedArticles}
+              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => a.id !== heroSlides[0]?.id) : publishedArticles}
               locale={locale}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
