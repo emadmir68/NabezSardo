@@ -30,6 +30,7 @@ import {
 interface FrontPageEditorialProps {
   articles: Article[];
   leadId?: string;
+  lead?: React.ReactNode;
   locale: Locale;
   selectedCategory: CategoryId | 'all';
   onSelectCategory: (category: CategoryId | 'all') => void;
@@ -47,6 +48,7 @@ interface FrontPageEditorialProps {
 export function FrontPageEditorial({
   articles,
   leadId,
+  lead,
   locale,
   selectedCategory,
   onSelectCategory,
@@ -349,7 +351,10 @@ export function FrontPageEditorial({
           }}
         />
         <div className="desk-wrap relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
-        {front&&quickDispatches.length>0&&regionalBriefs}
+        {lead&&<div className="edition-opening">
+          {lead}
+          {front&&quickDispatches.length>0&&regionalBriefs}
+        </div>}
         {mode==='home'&&<div className="desk-heading">
           <h2>{locale==='fa'?'تازه‌ترین خبرها':'Latest news'}</h2>
           <i/>

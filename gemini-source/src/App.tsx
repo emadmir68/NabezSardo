@@ -67,7 +67,7 @@ import type {
   ToastMessage,
 } from './types/news';
 import { checkEditorialPolicy } from './utils/editorialPolicy';
-import { hasRealEditorialPhoto } from './utils/formatters';
+import { hasRealEditorialPhoto, isPlaceholderCoverUrl } from './utils/formatters';
 import { selectHeroSlides } from './utils/heroSlides.mjs';
 import { syncPageSeo } from './utils/seo';
 
@@ -405,7 +405,7 @@ export default function App() {
   );
 
   const heroSlides = useMemo<Article[]>(
-    () => selectHeroSlides(publishedArticles, hasRealEditorialPhoto),
+    () => selectHeroSlides(publishedArticles, (a: Article) => hasRealEditorialPhoto(a) || a.gallery?.some(url => !isPlaceholderCoverUrl(url))),
     [publishedArticles]
   );
 
@@ -843,19 +843,18 @@ export default function App() {
           />
         ) : (
           <>
-            {effectiveView === 'home' && (
-              <LiveHero
-                slides={heroSlides}
-                breakingArticles={breakingArticles}
-                breakingWire={breakingWire}
-                locale={locale}
-                bookmarkedIds={bookmarkedIds}
-                onOpenArticle={handleOpenArticle}
-                onToggleBookmark={handleToggleBookmark}
-              />
-            )}
-
             <FrontPageEditorial
+              lead={effectiveView === 'home' && (
+                <LiveHero
+                  slides={heroSlides}
+                  breakingArticles={breakingArticles}
+                  breakingWire={breakingWire}
+                  locale={locale}
+                  bookmarkedIds={bookmarkedIds}
+                  onOpenArticle={handleOpenArticle}
+                  onToggleBookmark={handleToggleBookmark}
+                />
+              )}
               articles={publishedArticles}
               leadId={heroSlides[0]?.id}
               locale={locale}

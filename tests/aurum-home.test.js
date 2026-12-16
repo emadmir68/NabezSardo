@@ -133,3 +133,27 @@ test('Briefs share the original lead, regular articles and independent updates w
   const edited={...items[0],title:{fa:'تیتر اصلاح‌شده'}};
   assert.equal(selectBriefs([edited,...items.slice(1)],true,now).rows[0],edited);
 });
+
+test('Editorial opening keeps the live lead beside briefs and illustration styling separate from photos',()=>{
+  const front=src('components/FrontPageEditorial.tsx');
+  assert.match(front,/className="edition-opening">\s*\{lead\}\s*\{front&&quickDispatches.length>0&&regionalBriefs\}/);
+  assert.match(src('main.tsx'),/import '.\/edition.css'/);
+  const css=src('edition.css');
+  assert.match(css,/hero_sarduiyeh_highlands_/);
+  assert.match(css,/\.folio-art \{filter:grayscale\(1\)/);
+  assert.match(css,/img\[data-portrait=true\] \{object-position:center top/);
+  assert.match(src('components/TopBar.tsx'),/formatLiveClock\(now,l\)/);
+});
+
+test('Hero fills after editor picks with photography, then other headlines without reordering the feed',async()=>{
+  const {selectHeroSlides}=await import('../gemini-source/src/utils/heroSlides.mjs');
+  const now=Date.now();
+  const stories=Object.freeze(Array.from({length:6},(_,id)=>Object.freeze({
+    id, publishedAt:new Date(now-id*60000).toISOString(),
+    featuredInHero:id===2, gallery:id===4?['gallery.jpg']:[],
+    coverImage:id===5?'cover.jpg':''
+  })));
+  const hasPhoto=a=>a.coverImage||a.gallery.length;
+  assert.deepEqual(selectHeroSlides(stories,hasPhoto,now).map(a=>a.id),[2,4,5,0]);
+  assert.deepEqual(stories.map(a=>a.id),[0,1,2,3,4,5]);
+});

@@ -107,13 +107,13 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
           {slides.map((item,i)=>{
             const deck=cleanEditorialDeck(item.title[l],item.deck[l],220);
             return <div key={item.id} aria-hidden={i!==current} className="lead-text">
+              <div className="pg-hero-eyebrow"><span>{getCategoryLabel(item.category,l)}</span><span>{getRegionLabel(item.region,l)}</span><time dateTime={item.publishedAt}>{formatShortDate(item.publishedAt,l)}</time></div>
               {item.kicker&&<div className="pg-kicker">{item.kicker}</div>}
               {i===current?<h1><a href={href} onClick={open}>{item.title[l]}</a></h1>:<div className="lead-size">{item.title[l]}</div>}
               {deck&&<p>{deck}</p>}
             </div>;
           })}
         </div>
-        <div className="pg-hero-eyebrow"><span>{getCategoryLabel(a.category,l)}</span><span>{getRegionLabel(a.region,l)}</span><time dateTime={a.publishedAt}>{formatShortDate(a.publishedAt,l)}</time></div>
         <div className="pg-hero-actions"><a className="pg-primary" href={href} onClick={open}>{fa?'مطالعه کامل خبر':'Read full story'}<Arrow size={18}/></a><button type="button" className="pg-icon" aria-pressed={saved} aria-label={fa?'نشان کردن خبر':'Bookmark story'} onClick={()=>onToggleBookmark(a.id)}>{saved?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button><StoryButton article={a} locale={l} position="hero"/></div>
       </div>
     </div>

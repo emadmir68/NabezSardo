@@ -11,7 +11,8 @@ export function selectHeroSlides(published, hasPhoto, now = Date.now()) {
     pool.find(a => local(a) && hasPhoto(a)) || pool.find(hasPhoto) || pool[0];
   if (!lead) return [];
   const slides = new Map([[lead.id, lead]]);
-  for (const article of [...featured, ...pool]) {
+  // Prefer photography after explicit editorial picks. Fill every remaining slot.
+  for (const article of [...featured, ...pool.filter(hasPhoto), ...pool]) {
     if (!slides.has(article.id)) slides.set(article.id, article);
     if (slides.size === 4) break;
   }

@@ -21,15 +21,18 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
     return <img key={photo} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
       decoding="async" referrerPolicy="no-referrer" alt="" src={photo}
       className={priority?'pg-hero-photo':undefined}
+      onLoad={({currentTarget:img})=>{img.dataset.portrait=String(img.naturalHeight>img.naturalWidth)}}
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
   const generated=a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
   const src=generated || '/assets/editorial-v1/'+(a.coverTile??tileFor(a))+'.webp';
+  const backup=({sarduiyeh:9,agriculture:6,social:8,politics:4,culture:3,
+    weather:1,incidents:2,sports:10,opinion:11,'short-news':5})[a.category]??5;
   const label=locale==='fa'?'تصویرسازی':'Illustration';
   return <>
     {!failed.includes(src) ? <img key={src} className="folio-art" alt="" src={src}
       loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'} decoding="async"
-      onError={()=>setFailed(prev=>[...prev,src])}/> : <span className="folio-art folio-emergency"/>}
+      onError={()=>setFailed(prev=>[...prev,src])}/> : <span className="folio-art folio-emergency" style={{backgroundPosition:(backup%3)*50+'% '+Math.floor(backup/3)*100/3+'%'}}/>}
     <span className="folio-label">{label}{generated && <span className="art-extra">{locale==='fa'?' با هوش مصنوعی':' by AI'}</span>}</span>
   </>;
 }
