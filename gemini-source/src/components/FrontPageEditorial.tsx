@@ -11,12 +11,11 @@ import {
   Search,
 } from 'lucide-react';
 import { StoryButton } from './StoryButton';
-import { recentBriefs } from '../utils/briefs.mjs';
+import { selectBriefs } from '../utils/briefs.mjs';
 import { CATEGORIES, REGIONS } from '../data/initialData';
 import type { Article, CategoryId, Locale, RegionId } from '../types/news';
 import {
   formatNumber,
-  formatShortDate,
   formatRelativeTime,
   getCategoryLabel,
   getRegionLabel,
@@ -72,9 +71,10 @@ export function FrontPageEditorial({
 
   const published = articles.filter((a) => a.status === 'published');
 
-  const quickDispatches: Article[] = recentBriefs(published);
   const front=mode==='home' && selectedCategory==='all' && selectedRegion==='all' && !savedOnly;
+  const {rows:quickDispatches,fromArchive}: {rows:Article[];fromArchive:boolean}=selectBriefs(published,front);
   const fa=locale==='fa';
+  const date=new Intl.DateTimeFormat(fa?'fa-IR-u-ca-persian':'en-GB',{timeZone:'Asia/Tehran',day:'numeric',month:'long',year:'numeric'});
   const clock=new Intl.DateTimeFormat(fa?'fa-IR':'en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const renderBriefs=(rows:Article[])=>(
     <ul className="brief-list">
@@ -83,9 +83,9 @@ export function FrontPageEditorial({
           if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();onOpenArticle(item)}
         }}>
           <span className="brief-meta">
-            <time dateTime={item.publishedAt} title={formatShortDate(item.publishedAt,locale)}>
+            <time dateTime={item.publishedAt} title={Number.isFinite(Date.parse(item.publishedAt)) ? date.format(new Date(item.publishedAt)) : undefined}>
               <b dir="ltr">{Number.isFinite(Date.parse(item.publishedAt)) ? clock.format(new Date(item.publishedAt)) : ''}</b>
-              <span>{formatRelativeTime(item.publishedAt,locale)}</span>
+              <span>{fromArchive ? date.format(new Date(item.publishedAt)) : formatRelativeTime(item.publishedAt,locale)}</span>
             </time>
             <strong>{getRegionLabel(item.region,locale)}</strong>
           </span>
@@ -103,8 +103,11 @@ export function FrontPageEditorial({
   );
   const regionalBriefs=<section className="brief-board luxury-panel" aria-labelledby="brief-heading">
     <div className="brief-head">
-      <h2 id="brief-heading">{fa?'خبرهای کوتاه منطقه':'Regional briefs'}</h2>
-      <a href="/category/short-news">{fa?'آرشیو':'Archive'}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
+      <div className="py-2">
+        <h2 id="brief-heading">{fa?'خبرهای کوتاه منطقه':'Regional briefs'}</h2>
+        {fromArchive&&<span className="text-xs text-[var(--pg-muted)]">{fa?'از آرشیو نبض ساردو':'From the Nabz Sardo archive'}</span>}
+      </div>
+      <a href="/category/short-news">{fromArchive?(fa?'همهٔ خبرها':'View all'):(fa?'آرشیو':'Archive')}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
     </div>
     {quickDispatches.length ? renderBriefs(quickDispatches) :
       <p>{fa?'در هفت روز گذشته خبر کوتاهی منتشر نشده است.':'No briefs published in the past seven days.'}</p>}

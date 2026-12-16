@@ -68,13 +68,13 @@ test('Hero shares its visual clock with playback, including visibility and dialo
 });
 
 test('Regional briefs are fresh, published, limited to four and opt into the hero',async()=>{
-  const {recentBriefs}=await import('../gemini-source/src/utils/briefs.mjs');
+  const {selectBriefs}=await import('../gemini-source/src/utils/briefs.mjs');
   const {selectHeroSlides}=await import('../gemini-source/src/utils/heroSlides.mjs');
   const now=Date.now();
   const brief=(id,age,extra={})=>({id,category:'short-news',status:'published',publishedAt:new Date(now-age*86400000).toISOString(),...extra});
   const rows=[brief(1,7),brief(2,8),brief(3,0,{status:'draft'}),brief(4,-1),brief(5,0,{category:'social'}),brief(6,1)];
-  assert.deepEqual(recentBriefs(rows,now).map(a=>a.id),[6,1]);
-  assert.deepEqual(recentBriefs([...rows,brief(7,2),brief(8,3),brief(9,4)],now).map(a=>a.id),[6,7,8,9]);
+  assert.deepEqual(selectBriefs(rows,true,now).rows.map(a=>a.id),[6,1]);
+  assert.deepEqual(selectBriefs([...rows,brief(7,2),brief(8,3),brief(9,4)],true,now).rows.map(a=>a.id),[6,7,8,9]);
   const slides=selectHeroSlides([brief(10,0),rows[4],brief(11,1,{featuredInHero:true})],()=>false,now);
   assert.deepEqual(slides.map(a=>a.id),[11,5]);
 });
@@ -98,4 +98,20 @@ test('A one-sentence brief round-trips through the newsroom and has no repeated 
   const detailed={...changes,body:'شرکت در دوره‌ها برای اعضای کتابخانه رایگان است.',bodyHtml:''};
   assert.equal(isOneLineBrief(bridge.mapArticle(detailed)),false);
   assert.equal(sharePackage(detailed).story.lead,detailed.body);
+});
+
+test('Homepage falls back to dated archived briefs only until a current brief arrives',async()=>{
+  const {selectBriefs}=await import('../gemini-source/src/utils/briefs.mjs');
+  const now=Date.now();
+  const brief=days=>({id:days,category:'short-news',status:'published',publishedAt:new Date(now-days*86400000).toISOString()});
+  const old=[32,9,10,26,12].map(brief);
+  const invalid=[brief(-1),{...brief(8),status:'draft'},{...brief(8),category:'social'},{...brief(1),publishedAt:'invalid'}];
+  const items=[...invalid,...old];
+  const archive=selectBriefs(items,true,now);
+  assert.equal(archive.fromArchive,true);
+  assert.deepEqual(archive.rows.map(a=>a.id),[9,10,12,26]);
+  assert.deepEqual(selectBriefs(items,false,now),{rows:[],fromArchive:false});
+  assert.deepEqual(selectBriefs(invalid,true,now),{rows:[],fromArchive:false});
+  const today=brief(0);
+  assert.deepEqual(selectBriefs([...items,today],true,now),{rows:[today],fromArchive:false});
 });

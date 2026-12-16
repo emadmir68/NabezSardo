@@ -6,10 +6,12 @@ export function isOneLineBrief(article) {
     article.body.fa.every(line=>line.trim()===title);
 }
 
-export function recentBriefs(articles, now=Date.now()) {
-  return articles.filter(a=>{
-    const time=Date.parse(a.publishedAt);
-    return a.status==='published' && a.category==='short-news' &&
-      time<=now && now-time<=7*86400000;
-  }).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,4);
+// Keep archived reports separate from current updates, even if only one is new.
+export function selectBriefs(articles, allowArchive, now=Date.now()) {
+  const latest=articles.filter(a=>a.status==='published' && a.category==='short-news' &&
+    Date.parse(a.publishedAt)<=now
+  ).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,4);
+  const recent=latest.filter(a=>now-Date.parse(a.publishedAt)<=7*86400000);
+  const fromArchive=allowArchive && recent.length===0 && latest.length>0;
+  return {rows:fromArchive ? latest : recent, fromArchive};
 }
