@@ -534,14 +534,15 @@ export default function App() {
 
   const handleSaveArticle = async (article: Article, isNew: boolean) => {
     const result = await syncArticleToApi(article, isNew, adminToken);
-    if (!result.ok) { pushToast(result.error || 'ذخیره خبر انجام نشد.', 'warning'); return; }
+    if (!result.ok) { pushToast(result.error || 'ذخیره خبر انجام نشد.', 'warning'); return false; }
     const state = await fetchAdminState();
     if (state) { setArticles(state.articles); setCitizenReports(state.citizenReports); }
     else {
       const live = await fetchLiveArticles();
       if (live) setArticles(live.articles);
     }
-    pushToast(isNew ? 'خبر در سامانه اصلی ثبت شد.' : 'تغییرات خبر در سامانه اصلی ذخیره شد.', 'success');
+    pushToast(article.status==='draft' ? 'پیش‌نویس ذخیره شد.' : isNew ? 'خبر در سامانه اصلی ثبت شد.' : 'تغییرات خبر در سامانه اصلی ذخیره شد.', 'success');
+    return true;
   };
 
   const handleDeleteArticle = async (id: string) => {
@@ -855,7 +856,7 @@ export default function App() {
             )}
 
             <FrontPageEditorial
-              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => a.id !== heroSlides[0]?.id) : publishedArticles}
+              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => a.id !== heroSlides[0]?.id || a.category === 'short-news') : publishedArticles}
               locale={locale}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {

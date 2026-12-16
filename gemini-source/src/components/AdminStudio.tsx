@@ -37,6 +37,7 @@ import type {
   RegionId,
   SiteSettings,
 } from '../types/news';
+import { isOneLineBrief } from '../utils/briefs.mjs';
 import { checkEditorialPolicy } from '../utils/editorialPolicy';
 import {
   formatNumber,
@@ -65,7 +66,7 @@ interface AdminStudioProps {
   theme: 'light'|'dark';
   onToggleTheme: () => void;
   onRefresh: () => Promise<void>;
-  onSaveArticle: (article: Article, isNew: boolean) => void;
+  onSaveArticle: (article: Article, isNew: boolean) => Promise<boolean>;
   onDeleteArticle: (id: string) => void;
   onApproveCitizenReport: (report: CitizenReport) => void;
   onArchiveCitizenReport: (id: string) => void;
@@ -124,6 +125,8 @@ export function AdminStudio({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [visibleArticleCount, setVisibleArticleCount] = useState(20);
   const [articleSearch, setArticleSearch] = useState('');
+  const [quick,setQuick]=useState(false);
+  const [saving,setSaving]=useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
 
   // Composer fields
@@ -204,7 +207,8 @@ export function AdminStudio({
     );
   }, [articles, articleSearch]);
 
-  const openNewComposer = () => {
+  const openNewComposer = (brief=false) => {
+    setQuick(brief);
     setEditingId(null);
     setTitleFa('');
     setTitleEn('');
@@ -212,10 +216,10 @@ export function AdminStudio({
     setDeckEn('');
     setBodyFa('');
     setBodyEn('');
-    setCategory('sarduiyeh');
+    setCategory(brief?'short-news':'sarduiyeh');
     setRegion('sarduiyeh');
     setAuthorFa('تحریریه نبض ساردو');
-    setCoverImage(EDITORIAL_IMAGES.sarduiyehHighlands);
+    setCoverImage(brief?'':EDITORIAL_IMAGES.sarduiyehHighlands);
     setStatus('published');
     setFeaturedInHero(false);
     setIsBreaking(false);
@@ -224,18 +228,26 @@ export function AdminStudio({
     setIsComposerOpen(true);
   };
 
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).get('brief')==='1')openNewComposer(true);
+  },[]);
+
   const openEditComposer = (article: Article) => {
+    const single=isOneLineBrief(article);
+    setQuick(single && !article.coverImage && !article.featuredInHero && !article.isBreaking &&
+      article.title.fa===article.title.en && article.body.en.every(line=>line.trim()===article.title.en) &&
+      (!article.deck.en || article.deck.en===article.title.en));
     setEditingId(article.id);
     setTitleFa(article.title.fa);
-    setTitleEn(article.title.en);
-    setDeckFa(article.deck.fa);
-    setDeckEn(article.deck.en);
-    setBodyFa(article.body.fa.join('\n\n'));
-    setBodyEn(article.body.en.join('\n\n'));
+    setTitleEn(single&&article.title.en===article.title.fa?'':article.title.en);
+    setDeckFa(single?'':article.deck.fa);
+    setDeckEn(single&&article.deck.en===article.title.en?'':article.deck.en);
+    setBodyFa(single?'':article.body.fa.join('\n\n'));
+    setBodyEn(single&&article.body.en.every(line=>line.trim()===article.title.en)?'':article.body.en.join('\n\n'));
     setCategory(article.category);
     setRegion(article.region);
     setAuthorFa(article.author.fa);
-    setCoverImage(resolveArticleCoverImage(article));
+    setCoverImage(article.category==='short-news'?article.coverImage:resolveArticleCoverImage(article));
     setStatus(article.status);
     setFeaturedInHero(article.featuredInHero);
     setIsBreaking(Boolean(article.isBreaking));
@@ -302,8 +314,14 @@ export function AdminStudio({
     reader.readAsDataURL(file);
   };
 
-  const handleSubmitArticle = (e: React.FormEvent) => {
+  const handleSubmitArticle = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(saving)return;
+    const brief=category==='short-news';
+    if(brief && (titleFa.trim().length<5 || titleFa.trim().length>500)){
+      setComposerError(locale==='fa'?'خبر کوتاه باید بین ۵ تا ۵۰۰ نویسه باشد.':'Enter a brief of 5–500 characters.');
+      return;
+    }
     if (!titleFa.trim() && !titleEn.trim()) return;
 
     // Enforce editorial policy blocking ads, advertorials, and obituaries
@@ -323,7 +341,7 @@ export function AdminStudio({
     const finalDeckFa =
       deckFa.trim() ||
       bodyFa.trim().slice(0, 140) ||
-      'گزارش اختصاصی تحریریه نبض ساردو از جنوب کرمان.';
+      (brief ? '' : 'گزارش اختصاصی تحریریه نبض ساردو از جنوب کرمان.');
     const finalDeckEn = deckEn.trim() || bodyEn.trim().slice(0, 140) || finalDeckFa;
 
     const faParagraphs = bodyFa
@@ -350,13 +368,13 @@ export function AdminStudio({
       title: { fa: finalTitleFa, en: finalTitleEn },
       deck: { fa: finalDeckFa, en: finalDeckEn },
       body: {
-        fa: faParagraphs.length > 0 ? faParagraphs : [finalDeckFa],
+        fa: faParagraphs.length > 0 ? faParagraphs : [finalDeckFa || finalTitleFa],
         en:
           enParagraphs.length > 0
             ? enParagraphs
             : faParagraphs.length > 0
               ? faParagraphs
-              : [finalDeckEn],
+              : [finalDeckEn || finalTitleEn],
       },
       pullQuote: existing?.pullQuote,
       category,
@@ -370,7 +388,7 @@ export function AdminStudio({
         fa: 'تحریریه منطقه‌ای',
         en: 'Regional Editorial Desk',
       },
-      coverImage,
+      coverImage: brief && coverImage===EDITORIAL_IMAGES.sarduiyehHighlands ? '' : coverImage,
       videoUrl: existing?.videoUrl,
       videoType: existing?.videoType,
       gallery: existing?.gallery,
@@ -381,17 +399,25 @@ export function AdminStudio({
             en: `Editorial photo — ${getRegionLabel(region, 'en')}`,
           },
       publishedAt: existing ? existing.publishedAt : new Date().toISOString(),
-      readTimeMin: Math.max(2, Math.ceil((faParagraphs.join(' ').split(/\s+/).length || 120) / 140)),
+      readTimeMin: Math.max(brief?1:2, Math.ceil((faParagraphs.join(' ').split(/\s+/).length || 120) / 140)),
       views: existing ? existing.views : 1,
       status,
       featuredInHero,
       isBreaking,
     };
 
-    onSaveArticle(articleObj, !existing);
+    setSaving(true);
     setComposerError(null);
-    setIsComposerOpen(false);
-    setEditingId(null);
+    try {
+      if(await onSaveArticle(articleObj, !existing)){
+        setIsComposerOpen(false);
+        setEditingId(null);
+      }else{
+        setComposerError(locale==='fa'?'ذخیره تأیید نشد. متن شما در فرم باقی مانده است.':'Save not confirmed. Your text remains in the editor.');
+      }
+    }finally{
+      setSaving(false);
+    }
   };
 
   const handleSaveSettingsForm = (e: React.FormEvent) => {
@@ -466,7 +492,7 @@ export function AdminStudio({
         </header>
         <div className="ca-pagehead">
           <div><p className="ca-eyebrow"><Activity size={14}/> CRYSTAL LIVE / NEWSROOM</p><h1>{locale==='fa'?tabs.find(t=>t.id===activeTab)?.labelFa:tabs.find(t=>t.id===activeTab)?.labelEn}</h1><p>{locale==='fa'?'مرکز مدیریت مستقل رسانه نبض ساردو':'Nabz Sardo independent editorial workspace'}</p></div>
-          <div className="ca-actions"><button type="button" className="btn-luxury-ink" onClick={openNewComposer}><Plus size={18}/>{locale==='fa'?'خبر جدید':'New story'}</button><button type="button" className="ca-secondary" onClick={onExportJson}><Download size={17}/>{locale==='fa'?'پشتیبان':'Backup'}</button></div>
+          <div className="ca-actions"><button type="button" className="btn-luxury-ink" disabled={saving} onClick={()=>openNewComposer()}><Plus size={18}/>{locale==='fa'?'خبر جدید':'New story'}</button><button type="button" className="ca-secondary ca-brief-btn" disabled={saving} onClick={()=>openNewComposer(true)}><FileText size={17}/>{locale==='fa'?'خبر کوتاه':'New brief'}</button><button type="button" className="ca-secondary" onClick={onExportJson}><Download size={17}/>{locale==='fa'?'پشتیبان':'Backup'}</button></div>
         </div>
         <div className="ca-content">
         {activeTab==='monitor'&&<div className="ca-monitor">
@@ -603,7 +629,7 @@ export function AdminStudio({
                     </div>
                     <button
                       type="button"
-                      onClick={() => openEditComposer(art)}
+                      disabled={saving} onClick={() => openEditComposer(art)}
                       className="text-xs font-bold px-3 py-1.5 rounded-lg border-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/24 hover:border-[#9A6B27] dark:hover:border-[#E8C680] shrink-0 cursor-pointer"
                     >
                       {locale === 'fa' ? 'ویرایش' : 'Edit'}
@@ -772,7 +798,7 @@ export function AdminStudio({
           <div className="p-6 sm:p-9">
             <div className="flex items-center justify-between pb-4 mb-6 border-b-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/16">
               <h2 className="font-editorial-display text-2xl font-bold text-[#141210] dark:text-[#F6F2EA]">
-                {editingId
+                {quick ? (locale==='fa'?'خبر کوتاه منطقه':'Regional brief') : editingId
                   ? locale === 'fa'
                     ? 'ویرایش خبر'
                     : 'Edit Dispatch'
@@ -782,7 +808,7 @@ export function AdminStudio({
               </h2>
               <button
                 type="button"
-                onClick={() => setIsComposerOpen(false)}
+                disabled={saving} onClick={() => setIsComposerOpen(false)}
                 className="p-1.5 text-[#5A5247] dark:text-[#A1AAB9] hover:text-[#141210] dark:hover:text-[#F6F2EA] cursor-pointer"
                 aria-label={locale === 'fa' ? 'بستن فرم' : 'Close editor'}
               >
@@ -800,7 +826,25 @@ export function AdminStudio({
               </div>
             )}
 
-            <form onSubmit={handleSubmitArticle} className="space-y-5">
+            <form onSubmit={handleSubmitArticle}>
+              <fieldset disabled={saving} className="space-y-5 min-w-0">
+              {quick ? <div className="ca-brief">
+                <label htmlFor="brief-text">{locale==='fa'?'متن خبر یک‌خطی':'Brief text'}</label>
+                <textarea id="brief-text" rows={3} dir="auto" autoFocus required value={titleFa}
+                  aria-describedby="brief-hint"
+                  onChange={e=>{setTitleFa(e.target.value.replace(/[\r\n]+/g,' '));setComposerError(null)}}
+                  placeholder={locale==='fa'?'خبر را در یک جمله بنویسید…':'Write the news in a sentence…'}/>
+                <div id="brief-hint">
+                  <span>{locale==='fa'?'همین جمله به‌عنوان خبر نمایش داده می‌شود.':'This sentence will appear as the full brief.'}</span>
+                  <b dir="ltr">{formatNumber(titleFa.trim().length,locale)} / {formatNumber(500,locale)}</b>
+                </div>
+                <label htmlFor="brief-region">{locale==='fa'?'منطقه':'Region'}</label>
+                <select id="brief-region" value={region} onChange={e=>setRegion(e.target.value as RegionId)}>
+                  {REGIONS.map(r=><option key={r.id} value={r.id}>{r.label[locale]}</option>)}
+                </select>
+                <button type="button" onClick={()=>setQuick(false)}>{locale==='fa'?'افزودن جزئیات یا تصویر در فرم کامل':'Add details or a photo in the full editor'}</button>
+              </div> : <>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#141210] dark:text-[#EDE6D8] mb-1.5">
@@ -963,6 +1007,7 @@ export function AdminStudio({
                 </div>
               </div>
 
+              </>}
               <div className="flex flex-wrap items-center gap-6 pt-3 border-t-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/16 text-xs sm:text-sm">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
@@ -974,6 +1019,7 @@ export function AdminStudio({
                   <span>{locale === 'fa' ? 'انتشار عمومی' : 'Publish immediately'}</span>
                 </label>
 
+                {!quick&&<>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -993,11 +1039,15 @@ export function AdminStudio({
                   />
                   <span>{locale === 'fa' ? 'خط فوری' : 'Breaking Wire'}</span>
                 </label>
+                </>}
               </div>
 
               <div className="flex items-center gap-3 pt-2">
                 <button type="submit" className="btn-luxury-ink text-xs sm:text-sm">
-                  {editingId
+                  {saving ? (locale==='fa'?'در حال ذخیره…':'Saving…')
+                    : status==='draft' ? (locale==='fa'?'ذخیره پیش‌نویس':'Save draft')
+                    : category==='short-news' && !editingId ? (locale==='fa'?'انتشار خبر کوتاه':'Publish brief')
+                    : editingId
                     ? locale === 'fa'
                       ? 'ذخیره تغییرات'
                       : 'Save Changes'
@@ -1007,12 +1057,13 @@ export function AdminStudio({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsComposerOpen(false)}
+                  disabled={saving} onClick={() => setIsComposerOpen(false)}
                   className="px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5A5247] dark:text-[#A1AAB9] cursor-pointer"
                 >
                   {locale === 'fa' ? 'انصراف' : 'Cancel'}
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
@@ -1099,7 +1150,7 @@ export function AdminStudio({
                   </button>
                   <button
                     type="button"
-                    onClick={() => openEditComposer(item)}
+                    disabled={saving} onClick={() => openEditComposer(item)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-[0.5px] border-[#D9CEBC] dark:border-[#D4A85B]/22 text-[#141210] dark:text-[#EDE6D8] hover:border-[#9A6B27] dark:hover:border-[#E8C680] rounded-lg transition-colors cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />

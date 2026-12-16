@@ -90,3 +90,6 @@ Use measured word spacing for full Persian story lines and keep paragraph ending
 
 ## Live homepage hero
 Keep the editor's lead first, then fill up to four positions with distinct published stories even if only one has a photograph. Keep secondary stories in the news list, respect reduced motion, and pause rotation while offscreen or while a story dialog is open.
+
+## Regional briefs
+Use the existing short-news category and publishing pipeline for one-sentence updates. Keep the optional full editor, draft status and editorial checks. Never add filler copy or repeat a one-line headline in the reader or prepared social summary. Show up to four fresh briefs below the hero with time, location and archive access. Only explicitly featured briefs join the hero.

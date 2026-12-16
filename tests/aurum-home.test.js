@@ -66,3 +66,36 @@ test('Hero shares its visual clock with playback, including visibility and dialo
   assert.match(hero,/ArrowLeft/);
   assert.match(src('aurum.css'),/body:has\(dialog\[open\]\).*--lead-state:paused/);
 });
+
+test('Regional briefs are fresh, published, limited to four and opt into the hero',async()=>{
+  const {recentBriefs}=await import('../gemini-source/src/utils/briefs.mjs');
+  const {selectHeroSlides}=await import('../gemini-source/src/utils/heroSlides.mjs');
+  const now=Date.now();
+  const brief=(id,age,extra={})=>({id,category:'short-news',status:'published',publishedAt:new Date(now-age*86400000).toISOString(),...extra});
+  const rows=[brief(1,7),brief(2,8),brief(3,0,{status:'draft'}),brief(4,-1),brief(5,0,{category:'social'}),brief(6,1)];
+  assert.deepEqual(recentBriefs(rows,now).map(a=>a.id),[6,1]);
+  assert.deepEqual(recentBriefs([...rows,brief(7,2),brief(8,3),brief(9,4)],now).map(a=>a.id),[6,7,8,9]);
+  const slides=selectHeroSlides([brief(10,0),rows[4],brief(11,1,{featuredInHero:true})],()=>false,now);
+  assert.deepEqual(slides.map(a=>a.id),[11,5]);
+});
+
+test('A one-sentence brief round-trips through the newsroom and has no repeated summary',async()=>{
+  const {isOneLineBrief}=await import('../gemini-source/src/utils/briefs.mjs');
+  const bridge=require('../lib/gemini-bridge');
+  const {sharePackage}=require('../lib/social');
+  const title='ثبت‌نام دوره‌های تابستانی کتابخانه جیرفت از شنبه آغاز می‌شود.';
+  const input={title:{fa:title},category:'short-news',region:'jiroft',body:{fa:[title]},status:'draft'};
+  const changes=bridge.articleChanges(input);
+  const mapped=bridge.mapArticle(changes);
+  assert.equal(mapped.status,'draft');
+  assert.equal(mapped.category,'short-news');
+  assert.equal(mapped.region,'jiroft');
+  assert.equal(mapped.deck.fa,'');
+  assert.equal(isOneLineBrief(mapped),true);
+  const kit=sharePackage(changes);
+  for(const text of [kit.telegram,kit.rubika,kit.whatsapp])assert.equal(text.split(title).length,2);
+  assert.equal(kit.story.lead,'');
+  const detailed={...changes,body:'شرکت در دوره‌ها برای اعضای کتابخانه رایگان است.',bodyHtml:''};
+  assert.equal(isOneLineBrief(bridge.mapArticle(detailed)),false);
+  assert.equal(sharePackage(detailed).story.lead,detailed.body);
+});

@@ -10,11 +10,14 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { StoryButton } from './StoryButton';
+import { recentBriefs } from '../utils/briefs.mjs';
 import { CATEGORIES, REGIONS } from '../data/initialData';
 import type { Article, CategoryId, Locale, RegionId } from '../types/news';
 import {
   formatNumber,
   formatShortDate,
+  formatRelativeTime,
   getCategoryLabel,
   getRegionLabel,
 } from '../utils/formatters';
@@ -69,8 +72,47 @@ export function FrontPageEditorial({
 
   const published = articles.filter((a) => a.status === 'published');
 
+  const quickDispatches: Article[] = recentBriefs(published);
+  const front=mode==='home' && selectedCategory==='all' && selectedRegion==='all' && !savedOnly;
+  const fa=locale==='fa';
+  const clock=new Intl.DateTimeFormat(fa?'fa-IR':'en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const renderBriefs=(rows:Article[])=>(
+    <ul className="brief-list">
+      {rows.map(item=><li key={item.id}>
+        <a href={'/news/'+encodeURIComponent(item.slug)} onClick={e=>{
+          if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();onOpenArticle(item)}
+        }}>
+          <span className="brief-meta">
+            <time dateTime={item.publishedAt} title={formatShortDate(item.publishedAt,locale)}>
+              <b dir="ltr">{Number.isFinite(Date.parse(item.publishedAt)) ? clock.format(new Date(item.publishedAt)) : ''}</b>
+              <span>{formatRelativeTime(item.publishedAt,locale)}</span>
+            </time>
+            <strong>{getRegionLabel(item.region,locale)}</strong>
+          </span>
+          <span className="brief-title">{item.title[locale]}</span>
+        </a>
+        <div className="brief-tools">
+          <button type="button" aria-label={(fa?'نشان کردن خبر ':'Bookmark ')+item.title[locale]}
+            aria-pressed={bookmarkedIds.includes(item.id)} onClick={()=>onToggleBookmark(item.id)}>
+            <Bookmark size={17} fill={bookmarkedIds.includes(item.id)?'currentColor':'none'}/>
+          </button>
+          <StoryButton article={item} locale={locale} position="card"/>
+        </div>
+      </li>)}
+    </ul>
+  );
+  const regionalBriefs=<section className="brief-board luxury-panel" aria-labelledby="brief-heading">
+    <div className="brief-head">
+      <h2 id="brief-heading">{fa?'خبرهای کوتاه منطقه':'Regional briefs'}</h2>
+      <a href="/category/short-news">{fa?'آرشیو':'Archive'}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
+    </div>
+    {quickDispatches.length ? renderBriefs(quickDispatches) :
+      <p>{fa?'در هفت روز گذشته خبر کوتاهی منتشر نشده است.':'No briefs published in the past seven days.'}</p>}
+  </section>;
+
   const filteredArticles = published
     .filter((article) => {
+      if (front && quickDispatches.some(b=>b.id===article.id)) return false;
       if (selectedCategory !== 'all' && article.category !== selectedCategory) return false;
       if (selectedRegion !== 'all' && article.region !== selectedRegion) return false;
       if (savedOnly && !bookmarkedIds.includes(article.id)) return false;
@@ -96,7 +138,7 @@ export function FrontPageEditorial({
   const mostRead = published.filter((a) => isRecent(a, 30))
     .sort((a, b) => b.views - a.views)
     .slice(0, 5);
-  const quickDispatches = published.filter((a) => a.category === 'short-news' && isRecent(a, 7)).slice(0, 4);
+
 
   const hasActiveFilters =
     selectedCategory !== 'all' ||
@@ -292,6 +334,7 @@ export function FrontPageEditorial({
           }}
         />
         <div className="desk-wrap relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
+        {front&&quickDispatches.length>0&&regionalBriefs}
         {mode==='home'&&<div className="desk-heading">
           <h2>{locale==='fa'?'تازه‌ترین خبرها':'Latest news'}</h2>
           <i/>
@@ -412,7 +455,7 @@ export function FrontPageEditorial({
             )}
           </div>}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          <div className={mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&filteredArticles.length<=4?'hidden':'lg:col-span-8 min-w-0'}>
+          <div className={mode==='home'&&!hasActiveFilters&&(filteredArticles.length>0||quickDispatches.length>0)&&filteredArticles.length<=4?'hidden':'lg:col-span-8 min-w-0'}>
             {filteredArticles.length === 0 ? (
               <div className="luxury-panel rounded-2xl py-16 sm:py-20 px-6 sm:px-8 text-center">
                 <p className="font-editorial-display text-2xl font-bold text-[#141210] dark:text-[#F6F2EA] mb-3">
@@ -433,6 +476,8 @@ export function FrontPageEditorial({
                   {locale === 'fa' ? 'نمایش همه خبرها' : 'Show All Stories'}
                 </button>
               </div>
+            ) : selectedCategory==='short-news' && mode!=='archive' ? (
+              <div className="brief-board luxury-panel">{renderBriefs(filteredArticles.slice(0,visibleCount))}</div>
             ) : mode === 'archive' && archiveLayout === 'list' ? (
               <div className="space-y-6 sm:space-y-7">
                 {filteredArticles.slice(0, visibleCount).map((article, idx) => (
@@ -523,7 +568,7 @@ export function FrontPageEditorial({
           </div>
 
           {/* 4-Col Refined Side Rail */}
-          <aside className={mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&filteredArticles.length<=4?'lg:col-span-12 grid md:grid-cols-2 gap-6':'lg:col-span-4 space-y-6 sm:space-y-8'}>
+          <aside className={mode==='home'&&!hasActiveFilters&&(filteredArticles.length>0||quickDispatches.length>0)&&filteredArticles.length<=4?'lg:col-span-12 grid md:grid-cols-2 gap-6':'lg:col-span-4 space-y-6 sm:space-y-8'}>
             <div className="luxury-panel rounded-2xl overflow-hidden">
               <div className="h-[1px] w-full gold-hairline" />
               <div className="p-6 sm:p-7">
@@ -574,38 +619,7 @@ export function FrontPageEditorial({
               </div>
             </div>
 
-            <div className="luxury-panel rounded-2xl p-6 sm:p-7">
-              <h3 className="font-editorial-display text-xl font-bold text-[#141210] dark:text-[#F6F2EA] pb-4 mb-5 border-b-[0.75px] border-[#D9CEBC]/80 dark:border-[#D4A85B]/16">
-                {locale === 'fa' ? 'خبرهای کوتاه منطقه' : 'Regional Briefs'}
-              </h3>
-
-              <ul className="space-y-4 sm:space-y-5">
-                {quickDispatches.length === 0 && <li className="text-sm text-[#5A5247] dark:text-[#A1AAB9]">{locale === 'fa' ? 'در هفت روز اخیر خبر کوتاه مستقلی ثبت نشده است.' : 'No new regional briefs in the last seven days.'}</li>}
-                {quickDispatches.map((brief) => (
-                  <li
-                    key={brief.id}
-                    className="pb-4 sm:pb-5 last:pb-0 border-b-[0.75px] last:border-b-0 border-[#D9CEBC]/55 dark:border-[#D4A85B]/10"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(brief)}
-                      className="group w-full text-start cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 text-[11px] text-[#5A5247] dark:text-[#A1AAB9] mb-1.5">
-                        <span className="text-[#9A6B27] dark:text-[#E8C680] font-bold">
-                          {getCategoryLabel(brief.category, locale)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatShortDate(brief.publishedAt, locale)}</span>
-                      </div>
-                      <p className="font-editorial-display text-[15px] font-bold text-[#141210] dark:text-[#EDE6D8] group-hover:text-[#9A6B27] dark:group-hover:text-[#E8C680] transition-colors leading-[1.52]">
-                        {brief.title[locale]}
-                      </p>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {selectedCategory!=='short-news' && (!front||!quickDispatches.length) && regionalBriefs}
 
             <div
               className="relative overflow-hidden rounded-2xl p-7 sm:p-8 border-[0.75px] border-[#D4A85B]/42 bg-[#0E131E] text-[#F6F2EA] shadow-[0_28px_60px_-26px_rgba(0,0,0,0.72)]"

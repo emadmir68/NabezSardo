@@ -1,7 +1,8 @@
 // Feed is already in publication order. Keep the editor's lead, then fill
 // the rotation even when only one story has a photo or a featured flag.
 export function selectHeroSlides(published, hasPhoto, now = Date.now()) {
-  const available = published.filter(a => Date.parse(a.publishedAt) <= now + 300000);
+  const available = published.filter(a => Date.parse(a.publishedAt) <= now + 300000 &&
+    (a.category !== 'short-news' || a.featuredInHero));
   const recent = available.filter(a => now - Date.parse(a.publishedAt) <= 7 * 86400000);
   const pool = recent.length ? recent : available;
   const featured = pool.filter(a => a.featuredInHero);

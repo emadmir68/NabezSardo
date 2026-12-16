@@ -1,3 +1,4 @@
+import { isOneLineBrief } from '../utils/briefs.mjs';
 import { StoryButton } from './StoryButton';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
@@ -55,6 +56,7 @@ export function ArticleReader({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
 
+  const singleBrief = isOneLineBrief(article) && article.body[locale].every(line=>line.trim()===article.title[locale].trim());
   const hasPhoto = hasRealEditorialPhoto(article);
   const hasIllustration = !hasPhoto && !!article.illustrationUrl;
   const hasVideo = Boolean(article.videoUrl);
@@ -106,7 +108,7 @@ export function ArticleReader({
   const handleCopyPreparedMessage = async () => {
     const headline = article.title[locale];
     const lead = cleanEditorialDeck(headline, article.deck[locale], 220);
-    const bodyText = article.body[locale].slice(0, 2).join('\n\n');
+    const bodyText = singleBrief ? '' : article.body[locale].slice(0, 2).join('\n\n');
     const message = [headline, lead, bodyText, `${shareUrl}`].filter(Boolean).join('\n\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -155,7 +157,7 @@ export function ArticleReader({
     seenBody.add(pNorm);
     renderedBody.push(p);
   }
-  if (renderedBody.length > 1 && titleNorm && normalizeComparable(renderedBody[0]) === titleNorm) {
+  if ((renderedBody.length > 1 || singleBrief) && titleNorm && normalizeComparable(renderedBody[0]) === titleNorm) {
     renderedBody.shift();
   }
 
@@ -386,7 +388,7 @@ export function ArticleReader({
         }`}
       >
         <div className="lg:col-span-8 min-w-0 space-y-10">
-          <div className={`pg-reading-surface w-full min-w-0 max-w-[68ch] space-y-6 text-[#161310] dark:text-[#EAE5DC] ${proseSizeClass}`}>
+          {renderedBody.length>0 && <div className={`pg-reading-surface w-full min-w-0 max-w-[68ch] space-y-6 text-[#161310] dark:text-[#EAE5DC] ${proseSizeClass}`}>
             {renderedBody.map((paragraph, index) => (
               <div key={index} className="space-y-6">
                 <p
@@ -413,7 +415,7 @@ export function ArticleReader({
                 )}
               </div>
             ))}
-          </div>
+          </div>}
 
           {/* Photo Gallery Grid if present */}
           {article.gallery && article.gallery.length > 0 && (
