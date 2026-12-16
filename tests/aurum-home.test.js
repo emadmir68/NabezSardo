@@ -73,8 +73,8 @@ test('Regional briefs are fresh, published, limited to four and opt into the her
   const now=Date.now();
   const brief=(id,age,extra={})=>({id,category:'short-news',status:'published',publishedAt:new Date(now-age*86400000).toISOString(),...extra});
   const rows=[brief(1,7),brief(2,8),brief(3,0,{status:'draft'}),brief(4,-1),brief(5,0,{category:'social'}),brief(6,1)];
-  assert.deepEqual(selectBriefs(rows,true,now).rows.map(a=>a.id),[6,1]);
-  assert.deepEqual(selectBriefs([...rows,brief(7,2),brief(8,3),brief(9,4)],true,now).rows.map(a=>a.id),[6,7,8,9]);
+  assert.deepEqual(selectBriefs(rows,true,now).rows.map(a=>a.id),[5,6,1]);
+  assert.deepEqual(selectBriefs([...rows,brief(7,2),brief(8,3),brief(9,4)],true,now).rows.map(a=>a.id),[5,6,7,8]);
   const slides=selectHeroSlides([brief(10,0),rows[4],brief(11,1,{featuredInHero:true})],()=>false,now);
   assert.deepEqual(slides.map(a=>a.id),[11,5]);
 });
@@ -105,13 +105,31 @@ test('Homepage falls back to dated archived briefs only until a current brief ar
   const now=Date.now();
   const brief=days=>({id:days,category:'short-news',status:'published',publishedAt:new Date(now-days*86400000).toISOString()});
   const old=[32,9,10,26,12].map(brief);
-  const invalid=[brief(-1),{...brief(8),status:'draft'},{...brief(8),category:'social'},{...brief(1),publishedAt:'invalid'}];
+  const invalid=[brief(-1),{...brief(8),status:'draft'},{...brief(1),publishedAt:'invalid'}];
   const items=[...invalid,...old];
   const archive=selectBriefs(items,true,now);
   assert.equal(archive.fromArchive,true);
   assert.deepEqual(archive.rows.map(a=>a.id),[9,10,12,26]);
-  assert.deepEqual(selectBriefs(items,false,now),{rows:[],fromArchive:false});
-  assert.deepEqual(selectBriefs(invalid,true,now),{rows:[],fromArchive:false});
-  const today=brief(0);
-  assert.deepEqual(selectBriefs([...items,today],true,now),{rows:[today],fromArchive:false});
+  assert.deepEqual(selectBriefs(items,false,now).rows,[]);
+  assert.deepEqual(selectBriefs(invalid,true,now),{headlines:[],rows:[],fromArchive:false});
+  const today={...brief(0),category:'social'};
+  const current=selectBriefs([...items,today],true,now);
+  assert.deepEqual(current.rows,[today]);
+  assert.equal(current.fromArchive,false);
+});
+
+test('Briefs share the original lead, regular articles and independent updates without duplicating them',async()=>{
+  const {selectBriefs}=await import('../gemini-source/src/utils/briefs.mjs');
+  const now=Date.now();
+  const items=['weather','short-news','sports','social','opinion','culture'].map((category,i)=>
+    Object.freeze({id:String(i),slug:'item-'+i,category,status:'published',featuredInHero:i===0,
+      title:{fa:'خبر '+i},publishedAt:new Date(now-i*60000).toISOString()}));
+  const feed=Object.freeze([...items].reverse().concat(items[1],items[0]));
+  const {headlines,rows}=selectBriefs(feed,true,now);
+  assert.deepEqual(headlines,items);
+  assert.deepEqual(rows,items.slice(0,4));
+  assert.equal(rows[0],items[0]);
+  assert.equal(rows[1],items[1]);
+  const edited={...items[0],title:{fa:'تیتر اصلاح‌شده'}};
+  assert.equal(selectBriefs([edited,...items.slice(1)],true,now).rows[0],edited);
 });

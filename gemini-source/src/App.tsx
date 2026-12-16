@@ -856,7 +856,8 @@ export default function App() {
             )}
 
             <FrontPageEditorial
-              articles={effectiveView === 'home' && selectedCategory === 'all' && selectedRegion === 'all' && !savedOnly ? publishedArticles.filter(a => a.id !== heroSlides[0]?.id || a.category === 'short-news') : publishedArticles}
+              articles={publishedArticles}
+              leadId={heroSlides[0]?.id}
               locale={locale}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {

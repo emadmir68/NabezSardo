@@ -29,6 +29,7 @@ import {
 
 interface FrontPageEditorialProps {
   articles: Article[];
+  leadId?: string;
   locale: Locale;
   selectedCategory: CategoryId | 'all';
   onSelectCategory: (category: CategoryId | 'all') => void;
@@ -45,6 +46,7 @@ interface FrontPageEditorialProps {
 
 export function FrontPageEditorial({
   articles,
+  leadId,
   locale,
   selectedCategory,
   onSelectCategory,
@@ -62,17 +64,23 @@ export function FrontPageEditorial({
   const [archiveSort, setArchiveSort] = useState<'latest' | 'popular'>('latest');
   const [archiveLayout, setArchiveLayout] = useState<'grid' | 'list'>('grid');
   const [filtersOpen,setFiltersOpen]=useState(false);
+  const briefView=selectedCategory==='short-news' && mode!=='archive';
+  const [standaloneOnly,setStandaloneOnly]=useState(false);
+  useEffect(()=>{if(!briefView)setStandaloneOnly(false)},[briefView]);
   const pageSize = mode === 'home' ? 8 : 12;
   const [visibleCount, setVisibleCount] = useState(pageSize);
 
   useEffect(() => {
     setVisibleCount(mode === 'home' ? 8 : 12);
-  }, [mode, selectedCategory, selectedRegion, savedOnly, archiveQuery, archiveSort]);
+  }, [mode, selectedCategory, selectedRegion, savedOnly, archiveQuery, archiveSort, standaloneOnly]);
 
   const published = articles.filter((a) => a.status === 'published');
 
   const front=mode==='home' && selectedCategory==='all' && selectedRegion==='all' && !savedOnly;
-  const {rows:quickDispatches,fromArchive}: {rows:Article[];fromArchive:boolean}=selectBriefs(published,front);
+  const now=Date.now();
+  const {headlines,rows:quickDispatches,fromArchive}: {
+    headlines: Article[]; rows: Article[]; fromArchive: boolean;
+  }=selectBriefs(published,front,now);
   const fa=locale==='fa';
   const date=new Intl.DateTimeFormat(fa?'fa-IR-u-ca-persian':'en-GB',{timeZone:'Asia/Tehran',day:'numeric',month:'long',year:'numeric'});
   const clock=new Intl.DateTimeFormat(fa?'fa-IR':'en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -107,16 +115,20 @@ export function FrontPageEditorial({
         <h2 id="brief-heading">{fa?'خبرهای کوتاه منطقه':'Regional briefs'}</h2>
         {fromArchive&&<span className="text-xs text-[var(--pg-muted)]">{fa?'از آرشیو نبض ساردو':'From the Nabz Sardo archive'}</span>}
       </div>
-      <a href="/category/short-news">{fromArchive?(fa?'همهٔ خبرها':'View all'):(fa?'آرشیو':'Archive')}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
+      <a href="/category/short-news">{fa?'همهٔ تیترها':'All headlines'}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
     </div>
     {quickDispatches.length ? renderBriefs(quickDispatches) :
       <p>{fa?'در هفت روز گذشته خبر کوتاهی منتشر نشده است.':'No briefs published in the past seven days.'}</p>}
   </section>;
 
-  const filteredArticles = published
+  const filteredArticles = (briefView ? headlines : published)
     .filter((article) => {
-      if (front && quickDispatches.some(b=>b.id===article.id)) return false;
-      if (selectedCategory !== 'all' && article.category !== selectedCategory) return false;
+      // A regular story still gets its full card when its title appears above.
+      if (front && (article.id===leadId ||
+        (article.category==='short-news' && quickDispatches.some(b=>b.id===article.id)))) return false;
+      if (briefView) {
+        if (standaloneOnly && article.category!=='short-news') return false;
+      } else if (selectedCategory !== 'all' && article.category !== selectedCategory) return false;
       if (selectedRegion !== 'all' && article.region !== selectedRegion) return false;
       if (savedOnly && !bookmarkedIds.includes(article.id)) return false;
       if (mode === 'archive' && archiveQuery.trim()) {
@@ -133,12 +145,11 @@ export function FrontPageEditorial({
       return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
     });
 
-  const now = Date.now();
   const isRecent = (article: Article, days: number) => {
     const stamp = Date.parse(article.publishedAt);
     return Number.isFinite(stamp) && stamp <= now + 300000 && now - stamp <= days * 86400000;
   };
-  const mostRead = published.filter((a) => isRecent(a, 30))
+  const mostRead = published.filter((a) => (!front || a.id!==leadId || a.category==='short-news') && isRecent(a, 30))
     .sort((a, b) => b.views - a.views)
     .slice(0, 5);
 
@@ -154,6 +165,7 @@ export function FrontPageEditorial({
     onSelectRegion('all');
     if (savedOnly) onToggleSavedOnly();
     setArchiveQuery('');
+    setStandaloneOnly(false);
   };
 
   return (
@@ -190,7 +202,7 @@ export function FrontPageEditorial({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {CATEGORIES.map((cat) => {
-                const count = published.filter((a) => a.category === cat.id).length;
+                const count = cat.id==='short-news' ? headlines.length : published.filter((a) => a.category === cat.id).length;
                 const isSelected = selectedCategory === cat.id;
                 return (
                   <button
@@ -450,6 +462,13 @@ export function FrontPageEditorial({
           </div>
         </div>
 
+        {briefView&&<div className="brief-head mb-4 flex-wrap">
+          <h2>{fa?'خبرهای کوتاه منطقه':'Regional briefs'}</h2>
+          <label className="flex items-center gap-2 text-sm cursor-pointer py-2">
+            <input type="checkbox" checked={standaloneOnly} onChange={e=>setStandaloneOnly(e.target.checked)}/>
+            {fa?'فقط خبرهای کوتاه مستقل':'Standalone briefs only'}
+          </label>
+        </div>}
         {mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&
           <div className="desk-top">
             {filteredArticles.slice(0,4).map(article=>
@@ -479,7 +498,7 @@ export function FrontPageEditorial({
                   {locale === 'fa' ? 'نمایش همه خبرها' : 'Show All Stories'}
                 </button>
               </div>
-            ) : selectedCategory==='short-news' && mode!=='archive' ? (
+            ) : briefView ? (
               <div className="brief-board luxury-panel">{renderBriefs(filteredArticles.slice(0,visibleCount))}</div>
             ) : mode === 'archive' && archiveLayout === 'list' ? (
               <div className="space-y-6 sm:space-y-7">

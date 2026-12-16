@@ -6,12 +6,20 @@ export function isOneLineBrief(article) {
     article.body.fa.every(line=>line.trim()===title);
 }
 
-// Keep archived reports separate from current updates, even if only one is new.
+// This is a view of original articles. The same ID keeps links, bookmarks
+// and story exports attached to the original, including for manual briefs.
 export function selectBriefs(articles, allowArchive, now=Date.now()) {
-  const latest=articles.filter(a=>a.status==='published' && a.category==='short-news' &&
-    Date.parse(a.publishedAt)<=now
-  ).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,4);
+  const seen=new Set();
+  const headlines=articles
+    .filter(a=>a.status==='published' && Date.parse(a.publishedAt)<=now)
+    .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt))
+    .filter(article=>{
+      if(seen.has(article.id))return false;
+      seen.add(article.id);
+      return true;
+    });
+  const latest=headlines.slice(0,4);
   const recent=latest.filter(a=>now-Date.parse(a.publishedAt)<=7*86400000);
   const fromArchive=allowArchive && recent.length===0 && latest.length>0;
-  return {rows:fromArchive ? latest : recent, fromArchive};
+  return {headlines,rows:fromArchive ? latest : recent,fromArchive};
 }
