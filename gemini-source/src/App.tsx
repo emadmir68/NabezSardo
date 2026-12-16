@@ -167,6 +167,8 @@ export default function App() {
   );
   // Start empty: never briefly flash fictional sample headlines on the live site.
   const [articles, setArticles] = useState<Article[]>([]);
+  const [feedState,setFeedState]=useState<'loading'|'ready'|'failed'>('loading');
+  const [retryFeed,setRetryFeed]=useState(0);
   const [dataSource, setDataSource] = useState<'worker-d1' | 'fallback'>('fallback');
   const [citizenReports, setCitizenReports] = useState<CitizenReport[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(() =>
@@ -257,6 +259,7 @@ export default function App() {
     let active = true;
     const refresh = (initial=false) => fetchLiveArticles({ summary: true }).then((res) => {
       if (!active || (!initial && window.location.pathname !== '/')) return;
+      if (initial || res) setFeedState(res ? 'ready' : 'failed');
       const cleanFeed = (res?.articles || []).filter(
         (item) => checkEditorialPolicy([item.title.fa, item.deck.fa]).allowed
       );
@@ -284,7 +287,7 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [isAdminRoute]);
+  }, [isAdminRoute,retryFeed]);
 
   useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
@@ -841,6 +844,16 @@ export default function App() {
             attemptedPath={window.location.pathname}
             onNavigate={handleNavigate}
           />
+        ) : effectiveView==='home' && !publishedArticles.length && feedState!=='ready' ? (
+          <section className="edition-wait" role="status" aria-busy={feedState==='loading'}>
+            {feedState==='loading' ? <p>{locale==='fa'?'در حال دریافت خبرها…':'Loading headlines…'}</p> :
+              <>
+                <p>{locale==='fa'?'دریافت خبرها ممکن نشد.':'Could not load the news.'}</p>
+                <button type="button" onClick={()=>{setFeedState('loading');setRetryFeed(i=>i+1)}}>
+                  {locale==='fa'?'تلاش دوباره':'Try again'}
+                </button>
+              </>}
+          </section>
         ) : (
           <>
             <FrontPageEditorial

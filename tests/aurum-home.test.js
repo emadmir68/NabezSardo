@@ -141,7 +141,7 @@ test('Editorial opening keeps the live lead beside briefs and illustration styli
   const css=src('edition.css');
   assert.match(css,/hero_sarduiyeh_highlands_/);
   assert.match(css,/\.folio-art \{filter:grayscale\(1\)/);
-  assert.match(css,/img\[data-portrait=true\] \{object-position:center top/);
+  assert.match(css,/img\[data-top-crop=true\] \{object-position:center top/);
   assert.match(src('components/TopBar.tsx'),/formatLiveClock\(now,l\)/);
 });
 
@@ -156,4 +156,11 @@ test('Hero fills after editor picks with photography, then other headlines witho
   const hasPhoto=a=>a.coverImage||a.gallery.length;
   assert.deepEqual(selectHeroSlides(stories,hasPhoto,now).map(a=>a.id),[2,4,5,0]);
   assert.deepEqual(stories.map(a=>a.id),[0,1,2,3,4,5]);
+});
+
+test('Initial loading and retry stay separate from an empty news list',()=>{
+  const app=src('App.tsx');
+  assert.match(app,/!publishedArticles.length && feedState!=='ready'/);
+  assert.match(app,/setRetryFeed\(i=>i\+1\)/);
+  assert.match(src('components/MagazineCards.tsx'),/img.naturalHeight>=img.naturalWidth/);
 });

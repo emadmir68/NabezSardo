@@ -21,7 +21,7 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
     return <img key={photo} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
       decoding="async" referrerPolicy="no-referrer" alt="" src={photo}
       className={priority?'pg-hero-photo':undefined}
-      onLoad={({currentTarget:img})=>{img.dataset.portrait=String(img.naturalHeight>img.naturalWidth)}}
+      onLoad={({currentTarget:img})=>{img.dataset.topCrop=String(img.naturalHeight>=img.naturalWidth)}}
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
   const generated=a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
