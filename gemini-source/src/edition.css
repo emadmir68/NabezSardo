@@ -17,11 +17,27 @@
   padding:0 var(--margin);background:var(--ns-bg);border-bottom:1px solid var(--pg-edge);
   isolation:isolate;backdrop-filter:none;
 }
-.pg-site .pg-live-header:before {
-  content:"";position:absolute;inset:0 0 auto;z-index:-1;height:var(--mast);
+.pg-site .mast-landscape {
+  position:absolute;inset:0 0 auto;z-index:-1;height:var(--mast);overflow:hidden;
+  pointer-events:none;background:#131e22;transition:height .25s ease;
+}
+.mast-landscape::before,.mast-landscape::after {
+  content:"";position:absolute;inset:0;
+}
+.mast-landscape::before {
+  background:url('./assets/images/hero_sarduiyeh_highlands_1795255635485.jpg') center 19% / cover no-repeat;
+}
+.mast-landscape::after {
   background:linear-gradient(90deg,#08131bf5,#10191d55 40%,#10191d55 60%,#08131bf5),
-    linear-gradient(#15232c33,#08111680),url('./assets/images/hero_sarduiyeh_highlands_1795255635485.jpg') center 19% / cover #131e22;
-  transition:height .25s ease;
+    linear-gradient(#15232c33,#08111680);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .mast-landscape::before {animation:mountain-drift 18s ease-in-out infinite alternate}
+  .mast-landscape[data-paused=true]::before {animation-play-state:paused}
+  @keyframes mountain-drift {
+    from {transform:translateX(-1.25%) scale(1.035)}
+    to {transform:translateX(1.25%) scale(1.105)}
+  }
 }
 .pg-live-header {--mast:106px}
 .pg-header-compact {--mast:70px}
@@ -201,9 +217,6 @@
   .edition-opening .brief-meta time {flex-direction:column;align-items:start;gap:0}
   .edition-opening .brief-head a {font-size:12px;gap:4px}
 }
-/* Quiet monochrome illustrations keep genuine photographs visually distinct. */
-.pg-site :is(.folio,.lead-frame,.folio-mini) .folio-art {filter:grayscale(1) sepia(.17) contrast(1.05)}
-.pg-site .folio-emergency {filter:grayscale(1) sepia(.2)}
 .pg-site .desk-heading {margin:36px 0 20px;gap:18px}
 .pg-site .desk-heading i {height:1px;background:var(--pg-edge)}
 .pg-site .desk-heading h2 {font-size:clamp(21px,2vw,28px)}
@@ -219,8 +232,6 @@
 .pg-site .folio .folio-end {min-height:46px;padding:0;padding-inline-end:85px;margin-top:auto;border:none}
 .pg-site .folio .folio-end svg:last-child {display:none}
 .pg-site .folio .folio-label {inset-inline-start:4px;bottom:4px;border:none;box-shadow:none;font-size:10px;border-radius:2px;padding:2px 6px;background:#0d141aca}
-.pg-site .folio .folio-link:has(.folio-art) .folio-media {background:#32383a}
-.pg-site .folio .folio-link:has(.folio-art) img {opacity:.85}
 .pg-site article.folio[class] :is(button.story-trigger.story-card,button.folio-save) {
   inset:auto;inset-inline-end:0;bottom:7px;top:auto;width:40px;height:40px;
   color:var(--pg-muted);border:0;backdrop-filter:none;background:none;box-shadow:none;
@@ -279,11 +290,10 @@
   .pg-site .desk-top .folio .art-extra {display:none}
 }
 .pg-site .edition-opening .pg-hero-image {background:#0b141a}
-.pg-site .lead-frame .folio-art {opacity:.72}
 .aurum .lead-frame img[data-top-crop=true] {object-position:center top;transform-origin:top}
 .pg-site .folio-media img[data-top-crop=true] {object-position:50% 15%}
 @media(prefers-reduced-motion:reduce){
-  .pg-site .pg-live-header:before,.pg-site .pg-live-header .pg-header,.pg-site .pg-brand .font-editorial-display {transition:none}
+  .pg-site .mast-landscape,.pg-site .pg-live-header .pg-header,.pg-site .pg-brand .font-editorial-display {transition:none}
 }
 
 .edition-wait {

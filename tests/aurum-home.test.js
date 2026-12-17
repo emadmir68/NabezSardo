@@ -134,13 +134,14 @@ test('Briefs share the original lead, regular articles and independent updates w
   assert.equal(selectBriefs([edited,...items.slice(1)],true,now).rows[0],edited);
 });
 
-test('Editorial opening keeps the live lead beside briefs and illustration styling separate from photos',()=>{
+test('Editorial opening keeps the live lead beside briefs and preserves original cover colors',()=>{
   const front=src('components/FrontPageEditorial.tsx');
   assert.match(front,/className="edition-opening">\s*\{lead\}\s*\{front&&quickDispatches.length>0&&regionalBriefs\}/);
   assert.match(src('main.tsx'),/import '.\/edition.css'/);
   const css=src('edition.css');
   assert.match(css,/hero_sarduiyeh_highlands_/);
-  assert.match(css,/\.folio-art \{filter:grayscale\(1\)/);
+  assert.doesNotMatch(css,/(?:grayscale|sepia)\(/);
+  assert.doesNotMatch(css,/\.folio-art[^{]*\{[^}]*opacity:\s*0?\./);
   assert.match(css,/img\[data-top-crop=true\] \{object-position:center top/);
   assert.match(src('components/TopBar.tsx'),/formatLiveClock\(now,l\)/);
 });
@@ -163,4 +164,12 @@ test('Initial loading and retry stay separate from an empty news list',()=>{
   assert.match(app,/!publishedArticles.length && feedState!=='ready'/);
   assert.match(app,/setRetryFeed\(i=>i\+1\)/);
   assert.match(src('components/MagazineCards.tsx'),/img.naturalHeight>=img.naturalWidth/);
+});
+
+test('The mountain moves independently of the header and respects motion preferences',()=>{
+  const css=src('edition.css');
+  assert.match(src('components/TopBar.tsx'),/className="mast-landscape" aria-hidden="true" data-paused=\{stopped\}/);
+  assert.match(css,/@media \(prefers-reduced-motion:no-preference\) \{\s*\.mast-landscape::before \{animation:mountain-drift [\d.]+s ease-in-out infinite alternate/);
+  assert.match(css,/\.mast-landscape\[data-paused=true\]::before \{animation-play-state:paused/);
+  assert.match(css,/\.mast-landscape \{[^}]*overflow:hidden/);
 });

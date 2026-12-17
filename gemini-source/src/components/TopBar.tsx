@@ -16,6 +16,7 @@ export function TopBar({activeView,onNavigate,locale:l,onToggleLocale,theme,onTo
   const extras:{id:ActiveView;fa:string;en:string;url:string}[]=[{id:'search',fa:'جست‌وجو',en:'Search',url:'/search'},{id:'about',fa:'درباره ما',en:'About',url:'/about'},{id:'contact',fa:'تماس',en:'Contact',url:'/contact'}];
   const nav=(v:ActiveView)=>{setMenu(false);onNavigate(v);};
   return <div className={"pg-header-shell pg-live-header "+(scrolled?"pg-header-compact":"")}>
+    <span className="mast-landscape" aria-hidden="true" data-paused={stopped}/>
     <header className="pg-header">
       <div className="edition-info">
         <button className="pg-icon pg-menu-toggle" type="button" aria-expanded={menu} aria-controls="pg-mobile-menu" aria-label={fa?'فهرست':'Menu'} onClick={()=>setMenu(v=>!v)}>{menu?<X size={22}/>:<Menu size={22}/>}</button>
