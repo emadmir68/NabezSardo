@@ -16,6 +16,7 @@ import { CATEGORIES, REGIONS } from '../data/initialData';
 import type { Article, CategoryId, Locale, RegionId } from '../types/news';
 import {
   formatNumber,
+  formatEditorialIndex,
   formatRelativeTime,
   getCategoryLabel,
   getRegionLabel,
@@ -479,7 +480,7 @@ export function FrontPageEditorial({
         {mode==='home'&&!hasActiveFilters&&filteredArticles.length>0&&
           <div className="desk-top">
             {filteredArticles.slice(0,4).map(article=>
-              <MagazineArticleCard key={article.id} article={article} locale={locale}
+              <MagazineArticleCard key={article.id} article={article} locale={locale} homeCard
                 isSaved={bookmarkedIds.includes(article.id)} onOpen={onOpenArticle} onToggleBookmark={onToggleBookmark}/>
             )}
           </div>}
@@ -525,17 +526,14 @@ export function FrontPageEditorial({
               <div className="space-y-10">
                 {filteredArticles.length > 4 && visibleCount > 4 && (
                   <div>
-                    <div className="flex items-center justify-between mb-3 px-1">
-                      <span className="text-[11px] font-bold tracking-wider uppercase text-[#8F6321] dark:text-[#ECC983]">
-                        {locale === 'fa' ? 'خبرهای بیشتر' : 'More news'}
-                      </span>
-                      <span className="text-xs text-[#5B5246] dark:text-[#A3ADBF] font-mono-tabular">
-                        {formatNumber(Math.min(visibleCount, filteredArticles.length) - 4, locale)}
-                      </span>
+                    <div className="desk-heading desk-continuation">
+                      <h2>{fa ? 'خبرهای بیشتر' : 'More news'}</h2>
+                      <i/>
+                      <a href="/all-news">{fa ? 'آرشیو خبرها' : 'All news'}{fa?<ArrowLeft size={16}/>:<ArrowRight size={16}/>}</a>
                     </div>
                     <div className="broadsheet-ledger">
                       {filteredArticles.slice(4, visibleCount).map((article, idx) => (
-                        <MagazineHairlineRow
+                        <MagazineHairlineRow homeCard
                           key={article.id}
                           article={article}
                           locale={locale}
@@ -598,7 +596,7 @@ export function FrontPageEditorial({
 
           {/* 4-Col Refined Side Rail */}
           <aside className={mode==='home'&&!hasActiveFilters&&(filteredArticles.length>0||quickDispatches.length>0)&&filteredArticles.length<=4?'lg:col-span-12 grid md:grid-cols-2 gap-6':'lg:col-span-4 space-y-6 sm:space-y-8'}>
-            <div className="luxury-panel rounded-2xl overflow-hidden">
+            <div className="most-read luxury-panel rounded-2xl overflow-hidden">
               <div className="h-[1px] w-full gold-hairline" />
               <div className="p-6 sm:p-7">
                 <div className="flex items-center justify-between pb-4 mb-5 border-b-[0.75px] border-[#D9CEBC]/80 dark:border-[#D4A85B]/16">
@@ -612,17 +610,14 @@ export function FrontPageEditorial({
 
                 <ol className="divide-y divide-[#D9CEBC]/65 dark:divide-[#D4A85B]/12">
                   {mostRead.length === 0 && <li className="text-sm text-[#5A5247] dark:text-[#A1AAB9]">{locale === 'fa' ? 'در ۳۰ روز اخیر خبری ثبت نشده است.' : 'No stories in the last 30 days.'}</li>}
-                  {mostRead.map((item) => (
+                  {mostRead.map((item,index) => (
                     <li key={item.id} className="py-4 sm:py-5 first:pt-0 last:pb-0">
                       <button
                         type="button"
                         onClick={() => onOpenArticle(item)}
                         className="group w-full text-start flex items-start gap-4 cursor-pointer"
                       >
-                        <span
-                          className="w-2 h-2 rounded-full bg-[#9A6B27] dark:bg-[#E8C680] mt-2 shrink-0 transition-transform duration-200 group-hover:scale-125"
-                          aria-hidden="true"
-                        />
+                        <span className="read-rank" aria-hidden="true" dir="ltr">{formatEditorialIndex(index,locale)}</span>
                         <div className="min-w-0">
                           <p
                             className={`font-editorial-display text-[15px] font-bold text-[#141210] dark:text-[#F6F2EA] group-hover:text-[#9A6B27] dark:group-hover:text-[#E8C680] transition-colors mb-1.5 ${

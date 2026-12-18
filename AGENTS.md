@@ -99,3 +99,6 @@ The public edition uses the site's mountain panorama for its masthead, a single 
 
 ## Homepage on slow connections — 2026-12-18
 Keep the public opening edition and plain links in the browser homepage response. Use only approved public summaries, retain the shared cache invalidation, and refresh the full list in the background. A stalled request must expire without clearing usable headlines. Keep other routes, crawler HTML, and authenticated newsroom state separate. Verify a blocked feed, delayed scripts and retry before release.
+
+## Homepage cards and image loading — 2026-12-18
+Keep the latest four stories in stable columns based on the available width, with compact rows on phones. A late photo or an illustration must not rearrange neighboring stories. Prefer the actual cover and gallery. Use small labelled topic illustrations when no photo is available on the homepage. Preserve full artwork for the reader and Story. Defer offscreen media and inactive lead images. Check long Persian headlines, ranked popular stories and actions at phone, tablet and desktop widths in both themes.

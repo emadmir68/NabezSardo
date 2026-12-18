@@ -1,18 +1,30 @@
 import { StoryButton } from './StoryButton';
-import { useState, type MouseEvent } from 'react';
+import { useState, useRef, useEffect, type MouseEvent } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Bookmark, BookmarkCheck, Play, Images, MapPin } from 'lucide-react';
 import type { Article, Locale } from '../types/news';
 import { cleanEditorialDeck, formatRelativeTime, getCategoryLabel, getRegionLabel, isPlaceholderCoverUrl } from '../utils/formatters';
 
 export interface MagazineCardProps {
-  article: Article; locale: Locale; isBookmarked?: boolean; isSaved?: boolean;
+  article: Article; locale: Locale; homeCard?: boolean; isBookmarked?: boolean; isSaved?: boolean;
   onToggleBookmark?: (id: string) => void; onOpenArticle?: (article: Article) => void;
   onOpen?: (article: Article) => void; index?: number; className?: string;
 }
 
 import { tileFor } from '../utils/editorialArt.mjs';
 
-export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardProps,'article'|'locale'> & {priority?:boolean}) {
+// The reading page and Story export retain the full-size artwork. On the
+// front page use the small, labelled topic covers for stories without a photo.
+function topicTile(a:Article) {
+  const title=a.title.fa;
+  if (/شاهنامه|فردوسی|شعر|ادبیات/.test(title)) return 88;
+  if (/حکایت|درویش|سعدی|تمثیل/.test(title)) return 11;
+  if (/حکیمان|دست‌نوشته|خاطرات/.test(title)) return 5;
+  if (/مسیر سفر|سفرنامه|گردشگری/.test(title)) return 115;
+  if (/برف|باران/.test(title) && /انسداد|مسدود/.test(title)) return 1;
+  return a.coverTile ?? tileFor(a);
+}
+
+export function NewsCover({article:a,locale,priority=false,homeCard=false}:Pick<MagazineCardProps,'article'|'locale'|'homeCard'> & {priority?:boolean}) {
   const [failed,setFailed]=useState<string[]>([]);
   const photo=[a.coverImage,...(a.gallery??[])].find(url=>
     !isPlaceholderCoverUrl(url) && !failed.includes(url)
@@ -24,8 +36,8 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
       onLoad={({currentTarget:img})=>{img.dataset.topCrop=String(img.naturalHeight>=img.naturalWidth)}}
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
-  const generated=a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
-  const src=generated || '/assets/editorial-v1/'+(a.coverTile??tileFor(a))+'.webp';
+  const generated=!homeCard && a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
+  const src=generated || '/assets/editorial-v1/'+(homeCard ? topicTile(a) : a.coverTile??tileFor(a))+'.webp';
   const backup=({sarduiyeh:9,agriculture:6,social:8,politics:4,culture:3,
     weather:1,incidents:2,sports:10,opinion:11,'short-news':5})[a.category]??5;
   const label=locale==='fa'?'تصویرسازی':'Illustration';
@@ -37,8 +49,21 @@ export function NewsCover({article:a,locale,priority=false}:Pick<MagazineCardPro
   </>;
 }
 
-function NewsCard({article:a,locale:l,isBookmarked,isSaved,onOpenArticle,onOpen,onToggleBookmark,
+function NewsCard({article:a,locale:l,homeCard=false,isBookmarked,isSaved,onOpenArticle,onOpen,onToggleBookmark,
   className='',variant='grid'}: MagazineCardProps & {variant?:'row'|'grid'|'feature'}) {
+  const media=useRef<HTMLDivElement>(null);
+  const [nearby,setNearby]=useState(()=>!homeCard || !('IntersectionObserver' in window));
+  useEffect(()=>{
+    if(nearby || !media.current)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){
+        setNearby(true);
+        observer.disconnect();
+      }
+    },{rootMargin:'220px 0px'});
+    observer.observe(media.current);
+    return ()=>observer.disconnect();
+  },[nearby]);
   const fa=l==='fa', saved=isBookmarked??isSaved??false;
   const title=a.title[l], deck=cleanEditorialDeck(title,a.deck[l],155);
   const age=Date.now()-Date.parse(a.publishedAt);
@@ -53,8 +78,8 @@ function NewsCard({article:a,locale:l,isBookmarked,isSaved,onOpenArticle,onOpen,
   }
   return <article className={'folio folio-'+variant+' '+className}>
     <a className="folio-link" href={'/news/'+encodeURIComponent(a.slug)} onClick={follow}>
-      <div className="folio-media">
-        <NewsCover key={a.id} article={a} locale={l}/>
+      <div className="folio-media" ref={media}>
+        {nearby&&<NewsCover key={a.id} article={a} locale={l} homeCard={homeCard}/>}
         {(a.videoUrl || (a.gallery?.length??0)>1) && <span className="folio-kind">
           {a.videoUrl?<Play size={16}/>:<Images size={16}/>}
           <span className="sr-only">{a.videoUrl?(fa?'ویدیو':'Video'):(fa?'گالری':'Gallery')}</span>

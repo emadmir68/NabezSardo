@@ -173,3 +173,26 @@ test('The mountain moves independently of the header and respects motion prefere
   assert.match(css,/\.mast-landscape\[data-paused=true\]::before \{animation-play-state:paused/);
   assert.match(css,/\.mast-landscape \{[^}]*overflow:hidden/);
 });
+
+test('Homepage card columns stay stable when a photograph or illustration arrives',()=>{
+  const front=src('components/FrontPageEditorial.tsx');
+  const css=src('edition.css');
+  assert.doesNotMatch(css,/\.desk-top:has\(\.folio-art\)/);
+  assert.match(css,/@media\(min-width:1051px\)\s*\{\s*\.pg-site\.aurum \.desk-top \{grid-template-columns:repeat\(4,/);
+  assert.match(css,/@media\(max-width:1050px\) and \(min-width:651px\)\{\s*\.pg-site\.aurum \.desk-top \{grid-template-columns:repeat\(2,/);
+  assert.match(css,/@media\(max-width:650px\)[\s\S]*\.desk-top/);
+  assert.match(front,/className="read-rank"[^>]*>\{formatEditorialIndex\(index,locale\)\}/);
+});
+
+test('The opening edition defers unseen images and keeps full artwork for the reader',()=>{
+  const hero=src('components/LiveHero.tsx');
+  const card=src('components/MagazineCards.tsx');
+  assert.match(hero,/current===i \|\| warm\.includes\(item\.id\)/);
+  assert.match(hero,/if\(!rotating \|\| !next\)return/);
+  assert.match(card,/\[a.coverImage,\.\.\.\(a.gallery[\s\S]*if\s*\(photo\)[\s\S]*!homeCard && a.illustrationUrl/);
+  assert.match(card,/nearby&&<NewsCover/);
+  assert.match(card,/observer\.disconnect\(\)/);
+  const mast=path.join(__dirname,'../gemini-source/src/assets/images/hero_sarduiyeh_highlands_header.webp');
+  assert.match(src('edition.css'),/hero_sarduiyeh_highlands_header\.webp/);
+  assert.ok(fs.statSync(mast).size < 160*1024);
+});

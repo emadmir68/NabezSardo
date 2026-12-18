@@ -20,6 +20,18 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
   const fa=l==='fa', count=slides.length;
   const current=Math.max(0,slides.findIndex(s=>s.id===selected)), a=slides[current];
   const rotating=playing && visible && inView && count>1;
+  // Native lazy loading still requests every overlapping carousel slide.
+  // Warm just the next slide, only when this lead is actually playing.
+  const [warm,setWarm]=useState<string[]>([]);
+  const next=count>1 ? slides[(current+1)%count].id : undefined;
+  useEffect(()=>{
+    // Keep previously seen frames for the fade, but bound memory to one rotation.
+    const retain=(id:string)=>setWarm(ids=>ids.includes(id)?ids:[...ids.slice(-3),id]);
+    if(a) retain(a.id);
+    if(!rotating || !next)return;
+    const timer=window.setTimeout(()=>retain(next),4000);
+    return ()=>window.clearTimeout(timer);
+  },[rotating,next,a?.id]);
   const step=(delta:number)=>{if(count>1)select(slides[(current+delta+count)%count].id)};
   const number=new Intl.NumberFormat(fa?'fa-IR':'en-US',{minimumIntegerDigits:2});
 
@@ -82,7 +94,7 @@ export function LiveHero({slides,breakingArticles,breakingWire,locale:l,bookmark
       <div className="pg-hero-image">
         <a href={href} onClick={open} aria-hidden="true" tabIndex={-1}>
           {slides.map((item,i)=><span className="lead-frame" key={item.id} data-active={current===i}>
-            <NewsCover article={item} locale={l} priority={current===i}/>
+            {(current===i || warm.includes(item.id)) && <NewsCover article={item} locale={l} homeCard priority={current===i}/>}
           </span>)}
           <span className="pg-hero-gradient"/>
         </a>
