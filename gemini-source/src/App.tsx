@@ -39,6 +39,7 @@ import {
   fetchFollowUps,
   fetchLiveArticleByKey,
   fetchLiveArticles,
+  readFrontEdition,
   fetchPublicConfig,
   logoutAdmin,
   runNewsMonitorFromApi,
@@ -158,6 +159,10 @@ function pushBrowserPath(path: string) {
   }
 }
 
+function publicFeed(rows: Article[]) {
+  return rows.filter(a => a.status === 'published' && checkEditorialPolicy([a.title.fa, a.deck.fa]).allowed);
+}
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() =>
     loadJson<ThemeMode>(STORAGE_KEYS.theme, 'dark')
@@ -165,8 +170,9 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>(() =>
     loadJson<Locale>(STORAGE_KEYS.locale, 'fa')
   );
-  // Start empty: never briefly flash fictional sample headlines on the live site.
-  const [articles, setArticles] = useState<Article[]>([]);
+  // Only the homepage can start from the Worker’s public edition. Never use
+  // sample data, persisted summaries, or an authenticated newsroom snapshot.
+  const [articles, setArticles] = useState<Article[]>(() => publicFeed(readFrontEdition()));
   const [feedState,setFeedState]=useState<'loading'|'ready'|'failed'>('loading');
   const [retryFeed,setRetryFeed]=useState(0);
   const [dataSource, setDataSource] = useState<'worker-d1' | 'fallback'>('fallback');
@@ -257,17 +263,40 @@ export default function App() {
   useEffect(() => {
     if(isAdminRoute)return;
     let active = true;
-    const refresh = (initial=false) => fetchLiveArticles({ summary: true }).then((res) => {
-      if (!active || (!initial && window.location.pathname !== '/')) return;
-      if (initial || res) setFeedState(res ? 'ready' : 'failed');
-      const cleanFeed = (res?.articles || []).filter(
-        (item) => checkEditorialPolicy([item.title.fa, item.deck.fa]).allowed
-      );
-      if(res){setArticles(prev=>{const full=new Map(prev.filter(a=>!a._summaryOnly).map(a=>[a.id,a]));return cleanFeed.map(a=>{const old=full.get(a.id);return old&&old.updatedAt===a.updatedAt?{...a,body:old.body,_summaryOnly:false}:a;});});setDataSource('worker-d1');}
-      if (initial && !res) pushToast('دریافت اخبار واقعی ممکن نشد؛ اخبار نمونه نمایش داده نمی‌شوند.', 'warning');
-    });
-    void refresh(true);
     let timer:number;
+    let pending:AbortController | undefined;
+    const refresh = async (initial=false) => {
+      if (!active || pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const deadline = window.setTimeout(() => controller.abort(), 9000);
+      try {
+        const res = await fetchLiveArticles({summary:true, signal:controller.signal});
+        if (!active || (!initial && window.location.pathname !== '/')) return;
+        if (!res) {
+          if (initial) setFeedState('failed');
+          return;
+        }
+        const cleanFeed = publicFeed(res.articles);
+        setArticles(prev => {
+          const full = new Map(prev.filter(a => !a._summaryOnly).map(a => [a.id,a]));
+          return cleanFeed.map(a => {
+            const old = full.get(a.id);
+            return old && old.updatedAt === a.updatedAt ? {...a,body:old.body,_summaryOnly:false} : a;
+          });
+        });
+        setDataSource('worker-d1');
+        setFeedState('ready');
+      } finally {
+        window.clearTimeout(deadline);
+        pending = undefined;
+      }
+    };
+    void refresh(true);
+    const onReconnect = () => {
+      if (document.visibilityState==='visible' && window.location.pathname==='/') void refresh();
+    };
+    window.addEventListener('online',onReconnect);
     const schedule=()=>{
       if(!active)return;
       timer=window.setTimeout(async()=>{
@@ -285,6 +314,8 @@ export default function App() {
     });
     return () => {
       active = false;
+      pending?.abort();
+      window.removeEventListener('online',onReconnect);
       window.clearTimeout(timer);
     };
   }, [isAdminRoute,retryFeed]);
@@ -856,7 +887,16 @@ export default function App() {
           </section>
         ) : (
           <>
+            {feedState==='failed' && publishedArticles.length>0 && (
+              <div role="status" className="edition-retry">
+                <span>{locale==='fa'?'فقط بخشی از خبرها بارگیری شد.':'Only some headlines loaded.'}</span>
+                <button type="button" onClick={()=>{setFeedState('loading');setRetryFeed(i=>i+1)}}>
+                  {locale==='fa'?'تلاش دوباره':'Retry'}
+                </button>
+              </div>
+            )}
             <FrontPageEditorial
+              feedComplete={feedState==='ready'}
               lead={effectiveView === 'home' && (
                 <LiveHero
                   slides={heroSlides}

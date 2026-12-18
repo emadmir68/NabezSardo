@@ -29,6 +29,7 @@ import {
 
 interface FrontPageEditorialProps {
   articles: Article[];
+  feedComplete?: boolean;
   leadId?: string;
   lead?: React.ReactNode;
   locale: Locale;
@@ -47,6 +48,7 @@ interface FrontPageEditorialProps {
 
 export function FrontPageEditorial({
   articles,
+  feedComplete=true,
   leadId,
   lead,
   locale,
@@ -584,7 +586,7 @@ export function FrontPageEditorial({
                   className="btn-luxury-ink w-full sm:w-auto !px-7 text-xs sm:text-sm"
                 >
                   <span>
-                    {locale === 'fa'
+                    {!feedComplete ? (fa ? 'نمایش خبرهای بیشتر' : 'Load more stories') : locale === 'fa'
                       ? `نمایش خبرهای بیشتر (${formatNumber(Math.min(visibleCount, filteredArticles.length), locale)} از ${formatNumber(filteredArticles.length, locale)})`
                       : `Load More Stories (${Math.min(visibleCount, filteredArticles.length)} of ${filteredArticles.length})`}
                   </span>

@@ -96,3 +96,6 @@ Use the existing short-news category and publishing pipeline for one-sentence up
 
 ## Owner-requested editorial redesign — 2026-12-16
 The public edition uses the site's mountain panorama for its masthead, a single live lead with readable contrast and a separate regional headlines column (below the lead on phones). Keep both themes, the date and Tehran clock, ticker, filters, keyboard navigation, bookmark and Story actions. After explicit editorial selections, prefer real photographs including gallery images, then fill remaining slides from other news. Keep the full feed in publication order. Use compact, labelled illustrations in their original colors when a photograph is unavailable. Only the mountain background pans and zooms gently behind the fixed masthead text. Honor reduced motion and the ticker pause control. Leave the source images, generation workflow, Story exports and article text intact.
+
+## Homepage on slow connections — 2026-12-18
+Keep the public opening edition and plain links in the browser homepage response. Use only approved public summaries, retain the shared cache invalidation, and refresh the full list in the background. A stalled request must expire without clearing usable headlines. Keep other routes, crawler HTML, and authenticated newsroom state separate. Verify a blocked feed, delayed scripts and retry before release.

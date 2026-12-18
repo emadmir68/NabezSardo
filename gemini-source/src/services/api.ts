@@ -218,19 +218,37 @@ async function toJson(response: Response): Promise<Record<string, any>> {
   try { return (await response.json()) as Record<string, any>; } catch { return {}; }
 }
 
-export async function fetchLiveArticles(options?: { summary?: boolean }): Promise<LiveFeedResult | null> {
+function decodeFeed(data: Record<string, unknown>): LiveFeedResult | null {
+  if (!Array.isArray(data.articles)) return null;
+  return {
+    articles: data.articles
+      .map((a: Record<string, unknown>, i: number) => normalizeArticle(a, i))
+      .filter((a: Article | null): a is Article => a !== null),
+    source: 'worker-d1',
+  };
+}
+
+export function readFrontEdition(): Article[] {
+  if (window.location.pathname !== '/') return [];
+  try {
+    const raw = document.getElementById('front-edition')?.textContent;
+    if (!raw) return [];
+    const data = JSON.parse(raw);
+    if (data.source !== 'cloudflare-d1') return [];
+    return decodeFeed(data)?.articles.filter(a => a.status === 'published') ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchLiveArticles(options?: { summary?: boolean; signal?: AbortSignal }): Promise<LiveFeedResult | null> {
   try {
     const endpoint = options?.summary ? '/api/gemini/articles?summary=1' : '/api/gemini/articles';
-    const res = await fetch(endpoint, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const res = await fetch(endpoint, {
+      credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: options?.signal
+    });
     if (!res.ok) return null;
-    const data = await toJson(res);
-    if (!Array.isArray(data.articles)) return null;
-    return {
-      articles: data.articles
-        .map((a: Record<string, unknown>, i: number) => normalizeArticle(a, i))
-        .filter((a: Article | null): a is Article => a !== null),
-      source: 'worker-d1',
-    };
+    return decodeFeed(await toJson(res));
   } catch {
     return null;
   }

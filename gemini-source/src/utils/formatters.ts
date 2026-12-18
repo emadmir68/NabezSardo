@@ -1,3 +1,5 @@
+import { isPlaceholderCoverUrl } from './heroSlides.mjs';
+export { isPlaceholderCoverUrl };
 import { CATEGORIES, EDITORIAL_IMAGES, REGIONS } from '../data/initialData';
 import type { Article, CategoryId, Locale, RegionId } from '../types/news';
 
@@ -80,16 +82,6 @@ export function formatEditorialIndex(index: number, locale: Locale): string {
  * Detects legacy auto-generated text-overlay SVGs (e.g. /uploads/auto-cover-*.svg)
  * or empty URLs so they never clutter full-bleed luxury magazine cards or the Live Hero.
  */
-export function isPlaceholderCoverUrl(url?: string | null): boolean {
-  const raw = String(url ?? '').trim().toLowerCase();
-  if (!raw) return true;
-  if (raw.startsWith('data:image/svg')) return true;
-  if (/\/assets\/gemini-design\/|\/src\/assets\/images\/|hero_sarduiyeh_highlands_|hero_jiroft_agriculture_|hero_kerman_heritage_|desk_mountain_weather_|desk_community_culture_/i.test(raw)) return true;
-  if (raw.includes('auto-cover-') || raw.includes('news-cover-')) return true;
-  const cleanPath = raw.split('?')[0].split('#')[0];
-  return cleanPath.endsWith('.svg');
-}
-
 export function hasRealEditorialPhoto(article: Pick<Article, 'coverImage'>): boolean {
   return !isPlaceholderCoverUrl(article.coverImage);
 }

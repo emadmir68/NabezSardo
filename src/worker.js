@@ -7,6 +7,7 @@ import { env } from "cloudflare:workers";
 import articleTools from "../lib/article-tools.js";
 import store from "../lib/store.js";
 import geminiBridge from "../lib/gemini-bridge.js";
+import { makeEdition, editionMarkup, boundedEdition } from "./front-edition.mjs";
 import views from "../lib/views-v2.js";
 import { ensureSmartCover, isFallbackSourceImage } from "./smart-cover.js";
 import { cleanMonitoredImage, cleanMonitoredVideo } from "./monitored-media-cleaner.js";
@@ -493,6 +494,20 @@ function getCachedSummaryJson(snap){
   }
   return snap.summaryJson;
 }
+// Use the same versioned 30s cache and invalidation as the public API.
+async function frontEdition(ctx) {
+  const key='/api/gemini/articles?summary=1';
+  const hit=await fastGeminiApiGet(key);
+  let payload;
+  if (hit) {
+    payload=await hit.text();
+  } else {
+    payload=getCachedSummaryJson(await getPublicSnapshot());
+    if (ctx) ctx.waitUntil(fastGeminiApiPut(key,payload,{'x-nabzesardo-editorial':'verified-live-d1'}));
+  }
+  return editionMarkup(makeEdition(JSON.parse(payload).articles));
+}
+
 function getCachedFullArticlesJson(snap){
   if(!snap.fullJson){
     snap.fullJson=JSON.stringify({
@@ -2093,6 +2108,16 @@ async function ensureCutoverBackup() {
 let primaryHousekeepingEnsured=false;
 async function ensurePrimaryHousekeeping(){
   if(primaryHousekeepingEnsured)return;
+  // Most isolates start against an already migrated database. Verify all
+  // three persisted markers in one read. Missing markers use the original
+  // ordered setup, including schema creation on a fresh installation.
+  const markers=await env.DB.prepare(
+    "SELECT COUNT(*) AS done FROM app_state WHERE value='1' AND key IN ('cutover_backup_created','privacy_cleanup_v1','live_nonnews_cleanup_v15')"
+  ).first().catch(()=>null);
+  if(Number(markers?.done)===3){
+    primaryHousekeepingEnsured=true;
+    return;
+  }
   await ensureCutoverBackup();
   await ensurePrivacyCleanup();
   await ensureLiveNonNewsCleanup();
@@ -2366,14 +2391,22 @@ export default {
             if(resolved)return resolved;
           }
         }
+        const edition=p==='/' ? boundedEdition(frontEdition(ctx)) : null;
         const htmlUrl=new URL('/gemini/',request.url);
         const page=await env.ASSETS.fetch(new Request(htmlUrl.toString(),{method:'GET'}));
         if(page.ok){
-          return new Response(page.body,{status:200,headers:{
+          const shell=new Response(page.body,{status:200,headers:{
             ...securityHeaders(),
             'content-type':'text/html; charset=utf-8','cache-control':'no-store',
             'x-nabzesardo-presentation':'gemini-live-d1'
           }});
+          if(!edition)return shell;
+          return new HTMLRewriter().on('body',{
+            async element(body){
+              const markup=await edition;
+              if(markup)body.append(markup,{html:true});
+            }
+          }).transform(shell);
         }
       }
       const fastPublic=await handleFastPublic(request,url,p,ctx);
