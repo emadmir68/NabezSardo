@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {choices,hash,subjects} from '../gemini-source/src/utils/editorialArt.mjs';
+import {resolveTopic,hash,subjects} from '../gemini-source/src/utils/editorialArt.mjs';
 
 export const dailyLimit = 32;
 const stateKey = 'editorial-art-budget-v1';
@@ -7,7 +7,10 @@ const realImage = url => url && !/^(?:data:image\/svg)|(?:auto-cover-|news-cover
 
 export function artName(a) {
   if(!a.id || a.status!=='published' || !a.title.fa || [a.coverImage,...(a.gallery||[])].some(realImage))return '';
-  const key=JSON.stringify([a.id,a.title.fa,a.deck.fa,a.category,a.region]);
+  const identity=[a.id,a.title.fa,a.deck.fa,a.category,a.region];
+  const topic=resolveTopic(a);
+  if(topic.revised)identity.push('context-1',topic.tiles[0]);
+  const key=JSON.stringify(identity);
   return 'ns-art-v1-'+hash(key).toString(16)+'-'+hash(key,5381).toString(16)+'.jpg';
 }
 
@@ -48,11 +51,16 @@ export async function reserve(db, articles, existing, now) {
 // Only pre-approved objects may reach the image model. Never forward a headline,
 // personal name, instruction or free-form generated text as an image prompt.
 export async function motif(ai,a) {
-  const base=choices(a)[0];
+  const {tiles,specific}=resolveTopic(a);
+  const base=tiles[0];
+  // Never let an incidental vehicle or a generic desk motif replace a visibility warning.
+  if(base===33)return 'dense fog over an empty winding mountain road, white lane markings disappearing into mist, very low visibility, diffuse light';
+  if(base===20||base===21||base===22)return 'a reflective triangle on an empty mountain road';
+  if(base===24)return 'a river bridge over rising water, no vehicles or people';
   const sensitive=/حادثه|تکذیب|شایعه|تیراندازی|ترور|قتل|انفجار|جنگ|خودکشی|تجاوز|آتش بس|کشته|مصدوم|مرگ|جان باخت|درگذشت|بازداشت|حریق|آتش.?سوزی/;
   if(a.category==='incidents'||sensitive.test(a.title.fa+' '+a.deck.fa)){
     return [2,12,13,16,17].includes(base)?'a fire service helmet and red beacon on a desk':
-      [7,20,21,22].includes(base)?'a reflective triangle on an empty mountain road':
+      base===7?'a reflective triangle on an empty mountain road':
       base===86?'a single ivory candle':'a newsroom microphone beside folded papers';
   }
   // Ask the language model to interpret the public Persian text. A known subject
@@ -71,8 +79,8 @@ export async function motif(ai,a) {
     if(/^\d{1,3}(?:,\s*\d{1,3})?$/.test(answer)){
       const ids=answer.split(',').map(Number).filter(n=>valid.has(n));
       if(ids.length){
-        const main=choices(a).length>2 && [4,8,9,11,45,67,98].includes(base)?ids[0]:base;
-        const detail=ids.find(i=>i!==main);
+        const main=specific?base:ids[0];
+        const detail=ids.find(i=>i!==main && (!specific || ids.includes(main)));
         return (valid.get(main)||primary)+(detail===undefined?'':', subtle secondary motif of '+valid.get(detail));
       }
     }

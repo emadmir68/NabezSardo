@@ -12,18 +12,6 @@ export interface MagazineCardProps {
 
 import { tileFor } from '../utils/editorialArt.mjs';
 
-// The reading page and Story export retain the full-size artwork. On the
-// front page use the small, labelled topic covers for stories without a photo.
-function topicTile(a:Article) {
-  const title=a.title.fa;
-  if (/شاهنامه|فردوسی|شعر|ادبیات/.test(title)) return 88;
-  if (/حکایت|درویش|سعدی|تمثیل/.test(title)) return 11;
-  if (/حکیمان|دست‌نوشته|خاطرات/.test(title)) return 5;
-  if (/مسیر سفر|سفرنامه|گردشگری/.test(title)) return 115;
-  if (/برف|باران/.test(title) && /انسداد|مسدود/.test(title)) return 1;
-  return a.coverTile ?? tileFor(a);
-}
-
 export function NewsCover({article:a,locale,priority=false,homeCard=false}:Pick<MagazineCardProps,'article'|'locale'|'homeCard'> & {priority?:boolean}) {
   const [failed,setFailed]=useState<string[]>([]);
   const photo=[a.coverImage,...(a.gallery??[])].find(url=>
@@ -37,7 +25,7 @@ export function NewsCover({article:a,locale,priority=false,homeCard=false}:Pick<
       onError={()=>setFailed(prev=>[...prev,photo])}/>;
   }
   const generated=!homeCard && a.illustrationUrl && !failed.includes(a.illustrationUrl) ? a.illustrationUrl : '';
-  const src=generated || '/assets/editorial-v1/'+(homeCard ? topicTile(a) : a.coverTile??tileFor(a))+'.webp';
+  const src=generated || '/assets/editorial-v1/'+(a.coverTile??tileFor(a))+'.webp';
   const backup=({sarduiyeh:9,agriculture:6,social:8,politics:4,culture:3,
     weather:1,incidents:2,sports:10,opinion:11,'short-news':5})[a.category]??5;
   const label=locale==='fa'?'تصویرسازی':'Illustration';

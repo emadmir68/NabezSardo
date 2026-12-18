@@ -62,20 +62,84 @@ const topics=[
   [/ارگ بم/,116],[/باستان|تمدن جیرفت|سفال/,117],[/آبشار/,118],[/عشایر|کوچ نشین/,119],
   [/روستا|گردشگر|طبیعت/,9,115,35],[/یادداشت|سرمقاله|بیانیه/,11,5]
 ];
-function match(text){
-  if(/حریق|آتش ?سوزی|طعمه آتش|شعله ور/.test(text)&&!topics[0][0].test(text)){
-    if(/خودرو|سواری|وانت/.test(text))return [2,12,14];
-    if(/منزل|مسکونی|خانه مسکونی/.test(text))return [13,12,14];
-    if(/کارخانه|صنعتی/.test(text))return [16,12,14];
-    if(/باغ|جنگل|مرتع/.test(text))return [17,12,14];
-    return [12,14];
+// A location, institution or source alone is weaker than an event or object.
+// Compare every matching rule. Preserve catalogue order only for ties.
+const context = new Set([4,7,8,9,19,21,25,45,51,53,60,71,75,78,87,98,110]);
+const events = new Set([12,18,20,22,24,29,31,32,55,56,62,64,73,86,94,95,96]);
+const road = /جاده|محور|گردنه|رانند|بزرگراه|آزادراه|تردد|مسیر|راهداری/;
+const fog = /(?:^| )مه(?: ?(?:گرفتگی|گرفته|آلود|غلیظ|شدید|سنگین|متراکم|رقیق|صبحگاهی|محلی)|(?= |$))/;
+const lowVisibility = /(?:کاهش|افت|محدودیت) (?:شدید )?دید(?: افقی)?(?: |$)/;
+const preciseTopics = [
+  [/رعد و برق|صاعقه/,31],
+  [/شاهنامه|فردوسی|شعر|ادبیات/,88],
+  [/حکایت|درویش|سعدی|تمثیل/,11],
+  [/حکیمان|دست نوشته|خاطرات/,5],
+  [/مسیر سفر|سفرنامه|گردشگری/,115],
+  [/گرد ?و ?غبار|ریز ?گرد|گرد ?و ?خاک|طوفان شن/,29],
+  [/آب ?گرفتگی|طغیان رودخانه/,24],
+  [/یخ ?زدگی|یخ ?بندان/,32],
+  [/قطع(?:ی)? آب|آب ?رسانی/,64],
+  [/قطع(?:ی)? برق|خاموشی/,56],
+  [/برف|کولاک/,27],
+  [/رگبار|بارندگی|باران/,26]
+];
+function describe(text, onRoad) {
+  if(!text)return;
+  // Keep the previous primary ID so only a changed decision retires old art.
+  if(topics[0][0].test(text))return {tiles:[4,87,11],first:4,rank:5};
+  if(/حریق|آتش ?سوزی|طعمه آتش|شعله ور/.test(text)){
+    const tiles=/خودرو|سواری|وانت/.test(text)?[2,12,14]:
+      /منزل|مسکونی|خانه مسکونی/.test(text)?[13,12,14]:
+      /کارخانه|صنعتی/.test(text)?[16,12,14]:
+      /باغ|جنگل|مرتع/.test(text)?[17,12,14]:[12,14];
+    return {tiles,first:tiles[0],rank:5};
   }
-  return topics.find(([re])=>re.test(text))?.slice(1);
+  let first,tiles,rank=0;
+  for(const rule of topics){
+    if(!rule[0].test(text))continue;
+    const id=rule[1];
+    first??=id;
+    // Short Persian roots can occur inside unrelated words (اطلاعیه, برقراری, درصد).
+    if(id===52 && !/(?:^| )(?:طلا(?:ی|ها|جات)?|سکه(?:ها|های)?)(?: |$)/.test(text))continue;
+    if(id===56 && !/(?:^| )(?:برق(?:ی)?|خاموشی)(?: |$)/.test(text))continue;
+    if(id===36 && !/(?:^| )(?:سد|مخزن سد)(?: |$)/.test(text))continue;
+    if(id===33 && !fog.test(text))continue;
+    const score=events.has(id)?3:context.has(id)?1:2;
+    if(score>rank){rank=score;tiles=rule.slice(1)}
+  }
+  // An actual collision, rockfall or earthquake takes priority over background weather.
+  if([18,20,22].includes(tiles?.[0]))return {tiles,first,rank:5};
+  if(/سقوط (?:کوه|سنگ)|ریزش صخره/.test(text))return {tiles:[22],first,rank:5};
+  const weatherText=text.replace(/(?:ماه|اول|دوم|سوم|[۰-۹0-9]+) مه(?= |$)/g,'');
+  if(fog.test(weatherText)){
+    return {tiles:onRoad?[33]:[33,115],first,rank:4};
+  }
+  if(onRoad && /برف|باران/.test(text) && /انسداد|مسدود/.test(text)){
+    return {tiles:[1],first,rank:4};
+  }
+  const detail=preciseTopics.find(([re])=>re.test(text));
+  if(detail && rank<3)return {tiles:[detail[1]],first,rank:3};
+  if(rank<2 && onRoad && lowVisibility.test(text))return {tiles:[20],first,rank:3};
+  return {tiles,first,rank};
 }
+
+export function resolveTopic(a){
+  const headline=normalize(a.title.fa);
+  const summary=normalize(a.deck?.fa).slice(0,320);
+  const onRoad=road.test(headline)||road.test(summary);
+  const title=describe(headline,onRoad);
+  const lead=summary!==headline && (title?.first==null || !title.tiles || title.rank===1)
+    ? describe(summary,onRoad) : undefined;
+  // Only a vague headline can be displaced by a more specific summary.
+  const best=!title?.tiles || (title.rank===1 && lead?.rank>1) ? lead : title;
+  const bank=banks[a.category]||banks['short-news'];
+  const tiles=best?.tiles||bank;
+  const previous=title?.first??lead?.first??bank[0];
+  return {tiles, specific:best?.rank>=2, revised:tiles[0]!==previous || tiles[0]===33};
+}
+
 export function choices(a){
-  const title=match(normalize(a.title.fa));
-  const lead=match(normalize(a.deck?.fa).slice(0,320));
-  return title||lead||banks[a.category]||banks['short-news'];
+  return resolveTopic(a).tiles;
 }
 export function tileFor(a,recent=[]){
   const options=choices(a);

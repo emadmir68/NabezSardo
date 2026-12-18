@@ -102,3 +102,6 @@ Keep the public opening edition and plain links in the browser homepage response
 
 ## Homepage cards and image loading — 2026-12-18
 Keep the latest four stories in stable columns based on the available width, with compact rows on phones. A late photo or an illustration must not rearrange neighboring stories. Prefer the actual cover and gallery. Use small labelled topic illustrations when no photo is available on the homepage. Preserve full artwork for the reader and Story. Defer offscreen media and inactive lead images. Check long Persian headlines, ranked popular stories and actions at phone, tablet and desktop widths in both themes.
+
+## Contextual cover selection — 2026-12-18
+Keep one Persian topic resolver for the feed, cards, Story posters and generated art. Prefer a specific event over generic location words. Road fog warnings should keep the foggy road even on consecutive updates. Keep uploaded photos first, preserve unrelated generated illustrations and never replay publication when selecting art.
