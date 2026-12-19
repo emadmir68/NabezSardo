@@ -50,6 +50,28 @@ test('photo, gallery, drafts and changed headlines never pick up stale illustrat
   assert.equal(withArt({...story,title:{fa:'خبر دیگر'}},new Set([name])).illustrationUrl,undefined);
 });
 
+test('fog alerts prefer the curated fog road and never reopen earlier AI artwork',async()=>{
+  const {choices,tileFor}=await topics;
+  const {artName,withArt}=await gen;
+  const brief={...story,id:'dispatch-mxst03ss',category:'short-news',deck:{fa:''}};
+  for(const fa of [
+    'هم  اکنون مه شدید در محور جیرفت جبالبارز رانندگان احتیاط کنند.',
+    'بارش باران و مه‌گرفتگی در محور جیرفت–دهبکری',
+    'جادهٔ مه‌آلود'
+  ]){
+    const article={...brief,title:{fa}};
+    assert.equal(tileFor(article),33,fa);
+    assert.equal(artName(article),'',fa);
+    assert.equal(withArt(article,new Set(['ns-art-v1-36df8688-892d4248.jpg'])).illustrationUrl,undefined);
+    assert.equal(withArt({...article,coverImage:'/uploads/real-road.jpg'},new Set()).coverImage,'/uploads/real-road.jpg');
+  }
+  for(const [fa,id] of [
+    ['بارش باران در محور جیرفت–جبالبارز',26],
+    ['اطلاعیه تردد در محور جیرفت–جبالبارز',60],
+    ['حمل بار با کامیون در محور جیرفت',7]
+  ])assert.equal(choices({...brief,title:{fa}})[0],id,fa);
+});
+
 test('concurrent ticks reserve once, validate image and reuse persistent media',async()=>{
   const {generateOne}=await gen;
   const db=mockDb();

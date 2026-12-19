@@ -7,6 +7,9 @@ const realImage = url => url && !/^(?:data:image\/svg)|(?:auto-cover-|news-cover
 
 export function artName(a) {
   if(!a.id || a.status!=='published' || !a.title.fa || [a.coverImage,...(a.gallery||[])].some(realImage))return '';
+  // Use curated fog artwork immediately, rather than re-serving earlier AI art
+  // classified as generic road traffic or waiting for the generator to rerun.
+  if(choices(a)[0]===33)return '';
   const key=JSON.stringify([a.id,a.title.fa,a.deck.fa,a.category,a.region]);
   return 'ns-art-v1-'+hash(key).toString(16)+'-'+hash(key,5381).toString(16)+'.jpg';
 }
