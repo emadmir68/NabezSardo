@@ -102,3 +102,6 @@ Keep the public opening edition and plain links in the browser homepage response
 
 ## Homepage cards and image loading — 2026-12-18
 Keep the latest four stories in stable columns based on the available width, with compact rows on phones. A late photo or an illustration must not rearrange neighboring stories. Prefer the actual cover and gallery. Use small labelled topic illustrations when no photo is available on the homepage. Preserve full artwork for the reader and Story. Defer offscreen media and inactive lead images. Check long Persian headlines, ranked popular stories and actions at phone, tablet and desktop widths in both themes.
+
+## Monitoring and distribution — 2026-12-26
+Check headline, lead and body together for personal condolences, funeral notices, advertising and trivia. Apply the same exclusions to queued deliveries. Keep ordinary reports of accidents and public warnings eligible. Preserve completed sends and archive records.
