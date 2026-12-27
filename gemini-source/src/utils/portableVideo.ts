@@ -1,3 +1,4 @@
+// Mobile-friendly MP4 encoding profile; always release the canvas encoder on failure.
 import {BufferTarget, CanvasSource, canEncodeVideo, Output, Mp4OutputFormat, Input, MP4, BlobSource, Conversion} from 'mediabunny';
 
 const target=()=>new Output({target:new BufferTarget(),format:new Mp4OutputFormat({fastStart:'in-memory'})});
