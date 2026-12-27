@@ -22,3 +22,9 @@ test('digest uses the latest Tehran publication date, excluding drafts, duplicat
  const list=[make('قدیمی','26T20:29'),make('اول','26T20:30'),make('دوم','27T03:30'),make('دوم','27T03:31'),make('بعد','28T10:00'),make('پیش‌نویس','27T09:00','draft')];
  assert.deepEqual(dailyHeadlines(list,'fa',Date.parse('2026-12-27T10:00Z')).map(a=>a.title.fa),['دوم','اول']);
 });
+test('portrait reels register their video track before encoding and allow local previews',()=>{
+ const encoder=fs.readFileSync('gemini-source/src/utils/portableVideo.ts','utf8');
+ assert.match(encoder,/out\.addVideoTrack\(source,[^;]+;\s*await out\.start\(\)/);
+ assert.match(fs.readFileSync('gemini-source/src/utils/newsReel.ts','utf8'),/\[1080,720\]/);
+ assert.match(fs.readFileSync('src/worker.js','utf8'),/media-src 'self' blob: https:/);
+});

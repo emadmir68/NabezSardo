@@ -6,7 +6,7 @@ import {dailyHeadlines} from './reelDays.mjs';
 import {formatShortDate,getCategoryLabel,cleanEditorialDeck} from './formatters';
 
 type Slide={a:Article;art:Awaited<ReturnType<typeof storyArtwork>>};
-const formats=['video/mp4','video/mp4;codecs=avc1.42002a','video/webm;codecs=vp8','video/webm'];
+const formats=['video/mp4;codecs=avc1.42E01F','video/mp4','video/webm;codecs=vp8','video/webm'];
 function recorderFormats():string[]{
  if(typeof MediaRecorder==='undefined'||typeof HTMLCanvasElement==='undefined'||typeof HTMLCanvasElement.prototype.captureStream!=='function')return [];
  return formats.filter(type=>{try{return typeof MediaRecorder.isTypeSupported!=='function'||MediaRecorder.isTypeSupported(type)}catch{return false}});
@@ -17,58 +17,120 @@ export function supportedFormat(){
  return typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function'?'default':undefined;
 }
 const clean=(v:string)=>v.replace(/&(?:amp;)?(?:quot|#34);/gi,'"').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim();
-function paint(c:CanvasRenderingContext2D,s:Slide,l:Locale,t:number,i:number,n:number,daily:boolean){
- const {a,art}=s,fa=l==='fa',hot=a.isBreaking&&!daily;
- const accent=hot?'#ff8b76':'#efc084',x=fa?660:60;
- const ease=1-Math.pow(1-Math.min(1,t*9),3);
- const label=(txt:string,size:number,y:number,color:string,weight=700,align:CanvasTextAlign=fa?'right':'left',left=x,max=600)=>{
-   c.font=weight+' '+size+'px Vazirmatn, sans-serif';c.fillStyle=color;c.textAlign=align;c.fillText(txt,left,y,max);
- };
- const rows=(txt:string,size:number,weight:number)=>{
-  c.font=weight+' '+size+'px Vazirmatn, sans-serif';
+const gold='#efd09a',ink='#05171e';
+const crest=new Path2D('M4 25L12 13L18.5 20.5L24.5 11L32 25 M3 19.5H10.5L13.5 13.5L17.5 24.5L21.5 11L25 21H33');
+function ease(v:number){
+ const x=Math.min(1,Math.max(0,v));
+ return x*x*(3-2*x);
+}
+
+// Measure once per story. Keep Persian words intact and balance short final lines.
+function compose(c:CanvasRenderingContext2D,s:Slide,l:Locale,i:number,n:number,daily:boolean){
+ const {a,art}=s,fa=l==='fa',edge=fa?608:62;
+ const align=fa?'right':'left';
+ const font=(size:number,w:number)=>w+' '+size+'px '+(w===900?'"Estedad Variable", ':'')+'Vazirmatn, sans-serif';
+ function wrap(txt:string,width:number){
   const lines:string[]=[];
   for(const word of txt.split(/\s+/)){
    const last=lines.at(-1),next=last+' '+word;
-   if(last&&c.measureText(next).width<598)lines[lines.length-1]=next;else lines.push(word);
+   if(last&&c.measureText(next).width<=width)lines[lines.length-1]=next;
+   else lines.push(word);
   }
   return lines;
- };
- c.save();c.direction=fa?'rtl':'ltr';c.fillStyle='#0b1c25';c.fillRect(0,0,720,1280);
- if(art.image){
-  const im=art.image,scale=Math.max(720/im.naturalWidth,840/im.naturalHeight)*(1.02+.055*t);
-  const w=im.naturalWidth*scale,h=im.naturalHeight*scale;
-  c.drawImage(im,(720-w)/2,(840-h)*.35,w,h);
  }
- const shade=c.createLinearGradient(0,0,0,850);
- shade.addColorStop(0,'#05131ef5');shade.addColorStop(.36,'#05131e22');shade.addColorStop(.64,'#0b1c2599');shade.addColorStop(.98,'#0b1c25');
- c.fillStyle=shade;c.fillRect(0,0,720,1280);
- if(hot){c.fillStyle='#b72931';c.fillRect(0,0,720,12+6*Math.sin(t*24))}
- c.strokeStyle=accent;c.lineWidth=1.65;c.lineCap='round';c.lineJoin='round';
- c.save();c.translate(fa?595:56,125);c.scale(1.9,1.9);
- c.stroke(new Path2D('M4 25L12 13L18.5 20.5L24.5 11L32 25 M3 19.5H10.5L13.5 13.5L17.5 24.5L21.5 11L25 21H33'));c.restore();
- label(fa?'نبض ساردو':'Nabz Sardo',37,172,'white',900,fa?'right':'left',fa?577:139,235);
- label(formatShortDate(a.publishedAt,l),23,168,'white',500,fa?'left':'right',fa?60:660,248);
- if(art.kind==='art'||art.kind==='ai'){
-  label(art.kind==='ai'?(fa?'تصویر هوش مصنوعی':'AI illustration'):(fa?'تصویر موضوعی':'Illustration'),20,228,'white');
+ const title=clean(a.title[l]);
+ let size=58,lines:string[]=[];
+ for(;size>=28;size-=2){
+  c.font=font(size,900);
+  lines=wrap(title,546);
+  if(lines.length*size*1.52<=350||size===28)break;
  }
- const title=clean(a.title[l]),deck=cleanEditorialDeck(title,clean(a.deck?.[l]||''),140);
- let size=49,lines=rows(title,size,900);
- while(size>26&&lines.length*size*1.52>364){size-=2;lines=rows(title,size,900)}
- const intro=daily?(fa?'مرور خبرها':'Headlines'):hot?(fa?'خبر فوری':'Breaking'):(fa?'گزارش خبری':'News');
+ for(let width=526;width>=390;width-=20){
+  const trial=wrap(title,width);
+  if(trial.length!==lines.length)break;
+  lines=trial;
+ }
+ const step=size*1.52;
+ const deck=daily?'':cleanEditorialDeck(title,clean(a.deck?.[l]||''),140);
+ c.font=font(28,500);
+ const body=deck?wrap(deck,540):[];
+ const count=Math.max(0,Math.min(body.length,3,Math.floor((426-lines.length*step)/44)));
+ const top=806-(Math.min(350,lines.length*step)+count*44)/2;
+ const date=formatShortDate(a.publishedAt,l);
+ const intro=daily?(fa?'مرور خبرها':'Headlines'):a.isBreaking?(fa?'خبر فوری':'Breaking'):(fa?'گزارش خبری':'News');
  const badge=intro+'   /   '+getCategoryLabel(a.category,l);
- const top=780-lines.length*size*.76;
- c.translate(0,38*(1-ease));c.globalAlpha=.35+.65*ease;
- label(badge,26,top-38,accent);
- if(daily)label((i+1)+' / '+n,22,top-38,'white',500,fa?'left':'right',fa?60:660);
- lines.forEach((v,j)=>label(v,size,top+size*(1+j*1.52),'#fff',900));
- const bottom=top+lines.length*size*1.52;
- const desc=rows(deck,26,500),count=Math.max(0,Math.min(3,Math.floor((1054-bottom)/42)));
- c.globalAlpha=Math.max(0,Math.min(1,(t-.09)*8));
- desc.slice(0,count).forEach((v,j)=>label(v+(j===count-1&&desc.length>count?'…':''),26,bottom+47+j*42,'#d7e5ec',500));
- c.globalAlpha=1;c.fillStyle='#ffffff38';c.fillRect(60,1085,600,3);
- c.fillStyle=accent;const bar=600*(i+t)/n;c.fillRect(fa?660-bar:60,1085,bar,3);
- label('NABZESARDO.IR',24,1133,'#f3d9b3',700,'center',360);
- c.restore();
+ const label=(txt:string,sz:number,y:number,color:string,w=700,at:CanvasTextAlign=align,x=edge,max=546)=>{
+  c.font=font(sz,w);c.fillStyle=color;c.textAlign=at;c.fillText(txt,x,y,max);
+ };
+ function mark(x:number,y:number,k:number){
+  c.save();c.translate(x,y);c.scale(k,k);c.translate(-18,-18);
+  c.strokeStyle=gold;c.lineWidth=1.5;c.lineCap='round';c.lineJoin='round';c.stroke(crest);c.restore();
+ }
+ return (t:number)=>{
+  const sec=t*(daily?6:10),end=i===n-1;
+  c.save();c.scale(c.canvas.width/720,c.canvas.height/1280);
+  c.direction=fa?'rtl':'ltr';c.fillStyle=ink;c.fillRect(0,0,720,1280);
+  if(art.image){
+   const im=art.image,zoom=i%2?1-t:t;
+   const scale=Math.max(720/im.naturalWidth,620/im.naturalHeight)*(1.02+.09*zoom);
+   const w=im.naturalWidth*scale,h=im.naturalHeight*scale;
+   c.drawImage(im,(720-w)*(.46+.08*zoom),66+(620-h)*.35,w,h);
+  }
+  const shade=c.createLinearGradient(0,60,0,686);
+  shade.addColorStop(0,ink);shade.addColorStop(.14,'#06171edb');
+  shade.addColorStop(.39,'#06171e09');shade.addColorStop(.56,'#06171e14');
+  shade.addColorStop(.79,'#05171eca');shade.addColorStop(1,ink);
+  c.fillStyle=shade;c.fillRect(0,0,720,1280);
+  const glow=c.createRadialGradient(700-240*t,930,0,700-240*t,930,520);
+  glow.addColorStop(0,'#12625666');glow.addColorStop(1,'#12625600');
+  c.fillStyle=glow;c.fillRect(0,0,720,1280);
+  mark(fa?625:93,148,1.9);
+  label(fa?'نبض ساردو':'Nabz Sardo',34,160,'white',900,align,fa?581:138,224);
+  label(date,23,158,'#f3eee6',500,fa?'left':'right',fa?62:658,240);
+  if(art.kind==='art'||art.kind==='ai'){
+   const note=art.kind==='ai'?(fa?'تصویر هوش مصنوعی':'AI illustration'):(fa?'تصویر موضوعی':'Illustration');
+   c.fillStyle='#06171ebb';c.fillRect(58,190,192,42);
+   label(note,19,218,'white',500,'center',154,178);
+  }
+  const reveal=ease(sec/.68);
+  c.fillStyle=gold;c.fillRect(fa?edge-94*reveal:edge,top-66,94*reveal,3);
+  label(badge,24,top-21,a.isBreaking&&!daily?'#ffab93':gold,700,align,edge,420);
+  if(daily){
+   c.save();c.direction='ltr';
+   const number=new Intl.NumberFormat(l);
+   label(number.format(i+1)+' / '+number.format(n),22,top-21,'white',500,fa?'left':'right',fa?62:608);
+   c.restore();
+  }
+  c.save();c.translate(0,top);c.scale(1,Math.min(1,350/(lines.length*step)));
+  lines.forEach((v,j)=>{
+   const p=ease((sec-.11*Math.min(j,5))/.46);
+   c.globalAlpha=.18+.82*p;
+   label(v,size,size+j*step+22*(1-p),j===lines.length-1?gold:'#fffdfa',900);
+  });
+  c.restore();
+  const p=ease((sec-1.35)/.7);
+  c.globalAlpha=p;
+  body.slice(0,count).forEach((v,j)=>label(v+(j===count-1&&body.length>count?'…':''),28,
+   top+lines.length*step+39+j*44+18*(1-p),'#e1eeec',500));
+  c.globalAlpha=1;
+  const length=546/n;
+  for(let k=0;k<n;k++){
+   const x=62+(fa?n-k-1:k)*length;
+   c.fillStyle='#ffffff38';c.fillRect(x,1055,length-5,2);
+   const bar=(length-5)*(k<i?1:k===i?t:0);
+   c.fillStyle=gold;c.fillRect(fa?x+length-5-bar:x,1055,bar,2);
+  }
+  const fade=end?ease((sec-(daily?4.7:8.25))/.55):ease((sec-5.67)/.33);
+  c.globalAlpha=Math.max(fade,i?1-ease(sec/.32):0);
+  c.fillStyle=ink;c.fillRect(0,0,720,1280);
+  if(end&&fade){
+   c.globalAlpha=fade;mark(360,505,4+fade);
+   label(fa?'نبض ساردو':'Nabz Sardo',60,650,'white',900,'center',360);
+   c.fillStyle=gold;c.fillRect(360-95*fade,693,190*fade,2);
+   label('nabzesardo.ir',33,760,gold,500,'center',360);
+  }
+  c.restore();
+ };
 }
 async function loadDigest(signal:AbortSignal){
  const request=new AbortController();
@@ -94,19 +156,22 @@ async function encodeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,pr
  if(!c)throw Error('canvas-context');
  const duration=daily?6000:10000;
  const totalSeconds=duration*frames.length/1000;
+ const scenes=frames.map((s,i)=>compose(c,s,l,i,frames.length,daily));
  const draw=(time:number)=>{
   const raw=Math.max(0,Math.min(frames.length-0.000001,time*1000/duration));
   const index=Math.min(frames.length-1,Math.floor(raw));
-  paint(c,frames[index],l,raw-index,index,frames.length,daily);
+  scenes[index](raw-index);
   progress(Math.max(0,Math.min(99,Math.floor(Math.min(frames.length,time*1000/duration)*100/frames.length))));
  };
  const portable=await import('./portableVideo');
- try{
+ for(const width of [1080,720])try{
+  signal.throwIfAborted();
+  canvas.width=width;canvas.height=width*16/9;
   const video=await portable.renderMp4(canvas,totalSeconds,draw,signal);
   if(video&&video.size>0){progress(100);return video;}
  }catch(error){
   if(signal.aborted)throw error;
-  console.warn('WebCodecs MP4 render failed; trying browser recorder',error);
+  console.warn('WebCodecs MP4 render failed; trying fallback',error);
  }
  signal.throwIfAborted();
  if(!canRecord)throw Error('format');

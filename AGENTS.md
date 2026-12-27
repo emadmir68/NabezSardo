@@ -120,3 +120,6 @@ Keep browser-local silent video exports separate from poster downloads. The bull
 
 ## Reading on unstable connections
 Keep direct article loading independent of the archive. Keep a retry action on temporary article failure, handle 404 separately and cancel pending requests on navigation. A selected desk or region should not filter the home page after returning home.
+
+## News reel export
+- Preserve the silent portrait photo sequence, staged RTL headlines and pulse sign-off for singles and daily digests. Prefer 1080p AVC MP4 with a 720p retry and recorder fallback. Allow local blob video playback.

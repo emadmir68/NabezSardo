@@ -3,7 +3,7 @@ import {BufferTarget, CanvasSource, canEncodeVideo, Output, Mp4OutputFormat, Inp
 
 const target=()=>new Output({target:new BufferTarget(),format:new Mp4OutputFormat({fastStart:'in-memory'})});
 export async function renderMp4(canvas:HTMLCanvasElement,seconds:number,draw:(time:number)=>void,signal:AbortSignal){
- const rate=24,bitrate=2200000;
+ const rate=24,bitrate=canvas.width>=1080?5500000:2600000;
  if(typeof VideoEncoder==='undefined')return null;
  let supported=false;
  try{supported=await canEncodeVideo('avc',{width:canvas.width,height:canvas.height,bitrate})}catch{return null}
@@ -12,6 +12,7 @@ export async function renderMp4(canvas:HTMLCanvasElement,seconds:number,draw:(ti
  const source=new CanvasSource(canvas,{codec:'avc',bitrate,keyFrameInterval:2});
  let sourceClosed=false;
  try{
+  out.addVideoTrack(source,{frameRate:rate});
   await out.start();
   for(let i=0;i<seconds*rate;i++){
    signal.throwIfAborted();
