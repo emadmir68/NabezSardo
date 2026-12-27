@@ -17,5 +17,6 @@ import './index.css';
 import './premium-glass.css';
 import './aurum.css';
 import './edition.css';
+import './sardo.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

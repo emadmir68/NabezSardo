@@ -1,0 +1,49 @@
+/* Sardo · mountain edition. Restrict layering to the newsroom. */
+.pg-site.aurum {
+ --paper-glass:color-mix(in srgb,var(--ns-surface) 86%,transparent);
+ --lift:0 12px 32px -17px #16262942,0 1px 3px #1626290a;
+ --rule:color-mix(in srgb,var(--ns-border) 72%,transparent);
+ --rim:inset 0 1px 0 #ffffff35;
+ background:radial-gradient(ellipse 75% 390px at 85% 180px,#b5864212,transparent),var(--ns-bg);
+}
+.dark .pg-site.aurum {--lift:0 14px 36px -17px #000b;--rim:inset 0 1px 0 #ffffff10}
+.pg-site .pg-header .pg-brand{filter:drop-shadow(0 2px 6px #03131880)}
+.pg-site .pg-header .pg-submit,.aurum .edition-opening .pg-hero-controls{
+ background:#081d268c;border:1px solid #fff4;backdrop-filter:blur(14px);border-radius:24px;color:white
+}
+.pg-site .pg-header .pg-submit:hover{background:#fffcf4;color:#14282d}
+.pg-site.aurum .edition-opening .pg-hero-v2{border-radius:20px;overflow:hidden;box-shadow:var(--lift)}
+.aurum .edition-opening .pg-hero-image>a .pg-hero-gradient{
+ background:linear-gradient(0deg,#07161dfc 1%,#07161dee 23%,#07161dbb 48%,#07161d22 84%),linear-gradient(265deg,#0d1e2733,transparent);
+}
+.aurum .edition-opening .pg-hero-copy .lead-text :is(h1,.lead-size){
+ text-wrap:balance;font-weight:840;letter-spacing:normal;line-height:1.55;text-shadow:0 2px 15px #04101966
+}
+.pg-site.aurum .edition-opening .brief-board,
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger) article.folio {
+ background:var(--paper-glass);border:1px solid var(--rule);border-radius:16px;
+ box-shadow:var(--rim),var(--lift);overflow:hidden;
+}
+.pg-site.aurum .edition-opening .brief-board{padding-inline:clamp(12px,1.3vw,20px)}
+.pg-site.aurum .edition-opening .brief-head{border-bottom:2px solid var(--ns-gold)}
+.pg-site.aurum .desk-wrap .folio h3{text-wrap:pretty;letter-spacing:normal}
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger) .folio .folio-meta{font-variant-numeric:tabular-nums}
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger) .folio .folio-media{border-radius:11px;overflow:hidden}
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger){gap:16px}
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger) .folio-link{padding:12px}
+.pg-site.aurum :is(.desk-top,.broadsheet-ledger) .folio-link:focus-visible{outline:3px solid var(--ns-gold);outline-offset:-4px}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .pg-site.aurum .desk-wrap article.folio{transition:transform .23s ease,border-color .23s}
+ .pg-site.aurum .desk-wrap article.folio:hover{transform:translateY(-3px);border-color:var(--ns-gold)}
+}
+@media(max-width:700px){
+ .pg-site.aurum .edition-opening{gap:16px;margin-top:14px}
+ .pg-site.aurum .edition-opening .pg-hero-v2{border-radius:14px}
+ .pg-site.aurum .edition-opening .pg-hero-copy{padding-inline:17px;padding-bottom:18px}
+ .pg-site.aurum .edition-opening .pg-hero-copy .lead-text :is(h1,.lead-size){font-size:clamp(19px,5.25vw,24px);line-height:1.68}
+ .pg-site.aurum :is(.desk-top,.broadsheet-ledger){gap:11px}
+ .pg-site.aurum :is(.desk-top,.broadsheet-ledger) .folio .folio-link{padding:9px}
+}
+@media(max-width:850px){
+ .pg-site.aurum .edition-opening .pg-hero-v2:has(.pg-hero-controls) .pg-hero-copy{padding-bottom:66px}
+}

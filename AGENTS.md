@@ -105,3 +105,6 @@ Keep the latest four stories in stable columns based on the available width, wit
 
 ## Monitoring and distribution — 2026-12-26
 Check headline, lead and body together for personal condolences, funeral notices, advertising and trivia. Apply the same exclusions to queued deliveries. Keep ordinary reports of accidents and public warnings eligible. Preserve completed sends and archive records.
+
+## Mountain edition refinements
+Keep the public glass surfaces scoped to the lead, headlines and article cards. Preserve photo framing, motion preferences, mobile navigation, fallback and publishing behavior.
