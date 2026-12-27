@@ -111,3 +111,6 @@ Keep the public glass surfaces scoped to the lead, headlines and article cards. 
 
 ## Reader refinements
 Keep the stored font-size preference, accessible gallery and topic-ranked related articles. In crawler HTML separate latest headlines from sidebar links and identify the lead by location or category.
+
+## Newsroom desk
+Keep private metrics and draft preview in the administration shell. Queue search is local and never changes a delivery state.
