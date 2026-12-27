@@ -64,10 +64,20 @@ function paint(c:CanvasRenderingContext2D,s:Slide,l:Locale,t:number,i:number,n:n
  label('NABZESARDO.IR',24,1133,'#f3d9b3',700,'center',360);
  c.restore();
 }
+async function loadDigest(signal:AbortSignal){
+ const request=new AbortController();
+ const cancel=()=>request.abort();
+ signal.throwIfAborted();
+ signal.addEventListener('abort',cancel,{once:true});
+ const timer=setTimeout(cancel,12000);
+ try{return await fetchLiveArticles({summary:true,signal:request.signal})}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+}
+
 async function encodeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,progress:(v:number)=>void){
  const mimeType=supportedFormat();
 
- const feed=daily?await fetchLiveArticles({summary:true,signal}):null;
+ const feed=daily?await loadDigest(signal):null;
  const items:Article[]=daily?dailyHeadlines(feed?.articles||[],l):[a];
  if(!items.length)throw Error('empty');
  await storyFonts();

@@ -117,3 +117,6 @@ Keep private metrics and draft preview in the administration shell. Queue search
 
 ## Vertical news video
 Keep browser-local silent video exports separate from poster downloads. The bulletin uses only published headlines from the most recent Tehran publication day. Never auto-send exports.
+
+## Reading on unstable connections
+Keep direct article loading independent of the archive. Keep a retry action on temporary article failure, handle 404 separately and cancel pending requests on navigation. A selected desk or region should not filter the home page after returning home.

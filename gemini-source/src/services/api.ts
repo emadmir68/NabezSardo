@@ -254,19 +254,29 @@ export async function fetchLiveArticles(options?: { summary?: boolean; signal?: 
   }
 }
 
-export async function fetchLiveArticleByKey(key: string): Promise<Article | null> {
+export async function requestStory(key:string,signal?:AbortSignal):Promise<Article|'missing'|null>{
+  const request=new AbortController();
+  const cancel=()=>request.abort();
+  const deadline=window.setTimeout(cancel,9000);
+  signal?.addEventListener('abort',cancel,{once:true});
   try {
-    const res = await fetch(`/api/gemini/article?key=${encodeURIComponent(key)}`, {
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
+    if(signal?.aborted)return null;
+    const res=await fetch('/api/gemini/article?key='+encodeURIComponent(key),{
+      signal:request.signal,credentials:'same-origin',headers:{Accept:'application/json'}
     });
-    if (!res.ok) return null;
-    const data = await toJson(res);
-    if (!data.article || typeof data.article !== 'object') return null;
-    return normalizeArticle(data.article as Record<string, unknown>, 0);
-  } catch {
-    return null;
-  }
+    if(res.status===404)return 'missing';
+    if(!res.ok)return null;
+    const data=await toJson(res);
+    if(!data.article||typeof data.article!=='object')return null;
+    const item=normalizeArticle(data.article as Record<string,unknown>,0);
+    return item&&!item._summaryOnly?item:null;
+  }catch{return null}
+  finally{clearTimeout(deadline);signal?.removeEventListener('abort',cancel)}
+}
+
+export async function fetchLiveArticleByKey(key:string):Promise<Article|null>{
+  const result=await requestStory(key);
+  return result==='missing'?null:result;
 }
 
 export async function trackArticleView(slug: string): Promise<void> {

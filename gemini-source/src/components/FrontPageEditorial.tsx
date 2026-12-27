@@ -194,9 +194,9 @@ export function FrontPageEditorial({
                   locale === 'fa' ? 'leading-[1.4]' : 'leading-tight'
                 }`}
               >
-                {locale === 'fa'
-                  ? 'روایت دقیق هفت حوزه کلیدی جنوب کرمان'
-                  : 'Seven Dedicated Desks Covering South Kerman'}
+                {briefView?(fa?'خبرهای کوتاه منطقه':'Regional briefs'):locale === 'fa'
+                  ? 'میزهای خبری جنوب کرمان'
+                  : 'South Kerman News Desks'}
               </h1>
               <p className="text-sm sm:text-base text-[#EDE6D8]/82 leading-[1.85]">
                 {locale === 'fa'

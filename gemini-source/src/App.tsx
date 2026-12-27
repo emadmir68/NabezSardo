@@ -38,7 +38,7 @@ import {
   fetchAdminAuthStatus,
   fetchAdminState,
   fetchFollowUps,
-  fetchLiveArticleByKey,
+  requestStory,
   fetchLiveArticles,
   readFrontEdition,
   fetchPublicConfig,
@@ -102,6 +102,10 @@ interface ParsedRoute {
   searchQuery?: string;
 }
 
+function decodePath(value:string){
+  try{return decodeURIComponent(value)}catch{return ''}
+}
+
 function parseUrlPath(pathname: string, search: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search);
@@ -113,7 +117,7 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   if (clean === '/archive' || clean === '/all-news') return { view: 'archive' };
   if (clean === '/desks' || clean === '/categories') return { view: 'desks', category: 'all' };
   if (clean.startsWith('/category/')) {
-    const slug = decodeURIComponent(clean.slice('/category/'.length)).toLowerCase();
+    const slug = decodePath(clean.slice('/category/'.length)).toLowerCase();
     const aliasMap: Record<string, CategoryId> = {
       sardouiyeh: 'sarduiyeh',
       'city-village': 'politics',
@@ -128,7 +132,7 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   }
   if (clean === '/regions' || params.get('regions') === '1') return { view: 'regions', region: 'all' };
   if (clean.startsWith('/region/') || clean.startsWith('/local/')) {
-    const slug = decodeURIComponent(clean.slice(clean.startsWith('/local/') ? '/local/'.length : '/region/'.length)).toLowerCase();
+    const slug = decodePath(clean.slice(clean.startsWith('/local/') ? '/local/'.length : '/region/'.length)).toLowerCase();
     const mappedReg = (slug === 'sardouiyeh' ? 'sarduiyeh' : slug) as RegionId;
     if (REGIONS.some((r) => r.id === mappedReg)) return { view: 'regions', region: mappedReg };
     return { view: 'regions', region: 'all' };
@@ -144,7 +148,7 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   if (clean === '/admin/login') return { view: 'admin-login' };
   if (clean === '/admin' || clean === '/studio') return { view: 'studio' };
   if (clean.startsWith('/news/') || clean.startsWith('/n/')) {
-    const slug = decodeURIComponent(clean.slice(clean.startsWith('/n/') ? '/n/'.length : '/news/'.length));
+    const slug = decodePath(clean.slice(clean.startsWith('/n/') ? '/n/'.length : '/news/'.length));
     if (slug) return { view: 'home', articleSlug: slug };
   }
   return { view: 'not-found' };
@@ -239,6 +243,9 @@ export default function App() {
     return () => { active = false; };
   }, [activeView, adminAuthChecked, adminToken, wantsStudioAuth]);
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
+  const [storyFailed,setStoryFailed]=useState(false);
+  const [storyAttempt,retryStory]=useState(0);
+  const [detail,setDetail]=useState<Article|null>(null);
   const [pendingSlug, setPendingSlug] = useState<string | null>(initialRoute.articleSlug ?? null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>(
     initialRoute.category ?? 'all'
@@ -324,65 +331,47 @@ export default function App() {
   useEffect(()=>{if(activeView!=='follow-up')return;let active=true;fetchFollowUps().then(rows=>{if(active)setFollowups(rows);});return()=>{active=false;};},[activeView]);
 
   // Resolve deep-linked /news/:slug or /n/:shortCode once articles are loaded
-  useEffect(() => {
-    if (!pendingSlug) return;
-    const match = articles.find(
-      (a) => a.slug === pendingSlug || a.id === pendingSlug || a.shortCode === pendingSlug
-    );
-    if (match) {
-      setSelectedArticleId(match.id);
+  // Opening one article must not depend on loading the full archive.
+  useEffect(()=>{
+    if(!pendingSlug)return;
+    const request=new AbortController();
+    setStoryFailed(false);
+    requestStory(pendingSlug,request.signal).then(result=>{
+      if(request.signal.aborted)return;
+      if(!result){setStoryFailed(true);return}
       setPendingSlug(null);
-      if (match._summaryOnly) {
-        fetchLiveArticleByKey(match.slug || match.id).then((full) => {
-          if (full) {
-            setArticles((prev) => prev.map((x) => (x.id === full.id ? full : x)));
-          }
-        });
+      if(result==='missing'||!publicFeed([result]).length){
+        setSelectedArticleId(null);setActiveView('not-found');return;
       }
-      trackArticleView(match.slug);
-    } else if (dataSource === 'worker-d1') {
-      fetchLiveArticleByKey(pendingSlug).then((fetched) => {
-        if (fetched) {
-          setArticles((prev) => (prev.some((x) => x.id === fetched.id) ? prev : [fetched, ...prev]));
-          setSelectedArticleId(fetched.id);
-          trackArticleView(fetched.slug);
-        } else {
-          setActiveView('not-found');
-        }
-        setPendingSlug(null);
-      });
-    }
-  }, [pendingSlug, articles, dataSource]);
+      setDetail(result);
+      setSelectedArticleId(result.id);
+      setArticles(prev=>prev.map(row=>row.id===result.id?{...result,views:Math.max(row.views,result.views)}:row));
+      trackArticleView(result.slug);
+    });
+    return ()=>request.abort();
+  },[pendingSlug,storyAttempt]);
 
-  // Listen to browser Back/Forward navigation
-  useEffect(() => {
-    const onPopState = () => {
-      const parsed = parseUrlPath(window.location.pathname, window.location.search);
-      if (parsed.articleSlug) {
-        const match = articles.find(
-          (a) =>
-            a.slug === parsed.articleSlug ||
-            a.id === parsed.articleSlug ||
-            a.shortCode === parsed.articleSlug
-        );
-        if (match) {
-          setSelectedArticleId(match.id);
-          setActiveView('home');
-        } else {
-          setSelectedArticleId(null);
-          setPendingSlug(parsed.articleSlug);
-        }
-        return;
-      }
+  useEffect(()=>{
+    const back=()=>{
+      const parsed=parseUrlPath(location.pathname,location.search);
       setSelectedArticleId(null);
+      setPendingSlug(parsed.articleSlug??null);
       setActiveView(parsed.view);
-      if (parsed.category) setSelectedCategory(parsed.category);
-      if (parsed.region) setSelectedRegion(parsed.region);
-      if (parsed.searchQuery !== undefined) setSearchPageQuery(parsed.searchQuery);
+      setSelectedCategory(parsed.category??'all');
+      setSelectedRegion(parsed.region??'all');
+      setSearchPageQuery(parsed.searchQuery??'');
+      setSavedOnly(false);
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [articles]);
+    window.addEventListener('popstate',back);
+    return ()=>window.removeEventListener('popstate',back);
+  },[]);
+
+  useEffect(()=>{
+    if(!storyFailed||!pendingSlug)return;
+    const retry=()=>retryStory(n=>n+1);
+    window.addEventListener('online',retry);
+    return ()=>window.removeEventListener('online',retry);
+  },[pendingSlug,storyFailed]);
 
   // Sync dark/light class on <html>
   useEffect(() => {
@@ -454,8 +443,10 @@ export default function App() {
   }, [publishedArticles, siteSettings.showBreakingWire]);
 
   const activeArticle = useMemo(
-    () => articles.find((a) => a.id === selectedArticleId) ?? null,
-    [articles, selectedArticleId]
+    () => {
+      const row=articles.find(a=>a.id===selectedArticleId);
+      return row&&!row._summaryOnly?row:detail?.id===selectedArticleId?detail:row??null;
+    },[articles,selectedArticleId,detail]
   );
 
   // Sync dynamic SEO meta tags, Canonical URL, Open Graph, and Schema.org NewsArticle JSON-LD
@@ -483,20 +474,16 @@ export default function App() {
     setArticles((prev) =>
       prev.map((a) => (a.id === article.id ? { ...a, views: a.views + 1 } : a))
     );
-    if (article._summaryOnly) {
-      fetchLiveArticleByKey(article.slug || article.id).then((full) => {
-        if (full) {
-          setArticles((prev) => prev.map((x) => (x.id === full.id ? { ...full, views: Math.max(full.views, x.views) } : x)));
-        }
-      });
-    }
-    trackArticleView(article.slug);
+    setStoryFailed(false);
+    setPendingSlug(article._summaryOnly?(article.shortCode||article.slug||article.id):null);
+    if(!article._summaryOnly)trackArticleView(article.slug);
     pushBrowserPath(`/news/${encodeURIComponent(article.slug)}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigate = (view: ActiveView) => {
-    setSelectedArticleId(null);
+    setSelectedArticleId(null);setPendingSlug(null);
+    if(view==='home'||view==='archive'){setSelectedCategory('all');setSelectedRegion('all')}
     if (view !== 'archive') setSavedOnly(false);
 
     if (view === 'studio' && adminToken) {void refreshStudio();}
@@ -575,7 +562,7 @@ export default function App() {
     const result = await deleteArticleFromApi(id, adminToken);
     if (!result.ok) { pushToast(result.error || 'حذف خبر انجام نشد.', 'warning'); return; }
     setArticles((prev) => prev.filter((a) => a.id !== id));
-    if (selectedArticleId === id) setSelectedArticleId(null);
+    if (selectedArticleId === id) {setSelectedArticleId(null);setPendingSlug(null);}
     pushToast('خبر از سامانه اصلی حذف شد.', 'success');
   };
 
@@ -734,8 +721,9 @@ export default function App() {
         bookmarkCount={bookmarkedIds.length}
         pendingReportsCount={pendingReportsCount}
         onOpenSavedArchive={() => {
-          setSelectedArticleId(null);
+          setSelectedArticleId(null);setPendingSlug(null);
           setActiveView('archive');
+          setSelectedCategory('all');setSelectedRegion('all');
           setSavedOnly(true);
           pushBrowserPath('/all-news');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -743,7 +731,12 @@ export default function App() {
       />}
 
       <main className="flex-1 w-full"><Suspense fallback={<div role="status" className="p-8 text-center">{locale==="fa"?"در حال بارگذاری…":"Loading…"}</div>}>
-        {activeArticle ? (
+        {pendingSlug&&<div role="status" className="edition-retry" aria-busy={!storyFailed}>
+          {storyFailed?<><span>{locale==='fa'?'متن کامل خبر دریافت نشد.':'Full story unavailable.'}</span>
+            <button type="button" data-retry-story onClick={()=>{setStoryFailed(false);retryStory(n=>n+1)}}>{locale==='fa'?'دریافت دوبارهٔ خبر':'Retry story'}</button></>
+          :<span>{locale==='fa'?'در حال دریافت متن کامل خبر…':'Loading the full story…'}</span>}
+        </div>}
+        {pendingSlug&&!activeArticle?null:activeArticle ? (
           <ArticleReader
             article={activeArticle}
             relatedArticles={relatedArticles}
@@ -751,8 +744,7 @@ export default function App() {
             isBookmarked={bookmarkedIds.includes(activeArticle.id)}
             onToggleBookmark={handleToggleBookmark}
             onClose={() => {
-              setSelectedArticleId(null);
-              pushBrowserPath('/');
+              handleNavigate('home');
             }}
             onSelectRelated={handleOpenArticle}
             onReportCorrection={(art) => {
@@ -765,7 +757,7 @@ export default function App() {
                     ? `لینک خبر: ${link}\n\nشرح خطا یا اصلاحیه موردنظر:\n`
                     : `Article URL: ${link}\n\nRequested correction details:\n`,
               });
-              setSelectedArticleId(null);
+              setSelectedArticleId(null);setPendingSlug(null);
               setActiveView('contact');
               pushBrowserPath('/contact');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -867,7 +859,7 @@ export default function App() {
             attemptedPath={window.location.pathname}
             onNavigate={handleNavigate}
           />
-        ) : effectiveView==='home' && !publishedArticles.length && feedState!=='ready' ? (
+        ) : ['home','archive','desks'].includes(effectiveView) && !publishedArticles.length && feedState!=='ready' ? (
           <section className="edition-wait" role="status" aria-busy={feedState==='loading'}>
             {feedState==='loading' ? <p>{locale==='fa'?'در حال دریافت خبرها…':'Loading headlines…'}</p> :
               <>
@@ -928,14 +920,14 @@ export default function App() {
         locale={locale}
         onNavigate={handleNavigate}
         onSelectCategory={(cat) => {
-          setSelectedArticleId(null);
+          setSelectedArticleId(null);setPendingSlug(null);
           setSelectedCategory(cat);
           setActiveView('desks');
           pushBrowserPath(`/category/${cat}`);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onSelectRegion={(reg) => {
-          setSelectedArticleId(null);
+          setSelectedArticleId(null);setPendingSlug(null);
           setSelectedRegion(reg);
           setActiveView('regions');
           pushBrowserPath(`/region/${reg}`);
@@ -950,7 +942,7 @@ export default function App() {
         locale={locale}
         onSelectArticle={handleOpenArticle}
         onSelectCategory={(cat) => {
-          setSelectedArticleId(null);
+          setSelectedArticleId(null);setPendingSlug(null);
           setSelectedCategory(cat);
           setActiveView('desks');
           pushBrowserPath(`/category/${cat}`);
