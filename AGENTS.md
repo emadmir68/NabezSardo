@@ -108,3 +108,6 @@ Check headline, lead and body together for personal condolences, funeral notices
 
 ## Mountain edition refinements
 Keep the public glass surfaces scoped to the lead, headlines and article cards. Preserve photo framing, motion preferences, mobile navigation, fallback and publishing behavior.
+
+## Reader refinements
+Keep the stored font-size preference, accessible gallery and topic-ranked related articles. In crawler HTML separate latest headlines from sidebar links and identify the lead by location or category.

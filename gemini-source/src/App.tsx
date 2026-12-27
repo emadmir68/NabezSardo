@@ -1,3 +1,4 @@
+import { relevant } from './utils/relevant.mjs';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -469,17 +470,8 @@ export default function App() {
     });
   }, [activeView, activeArticle, selectedCategory, selectedRegion, locale, siteSettings, adminToken]);
 
-  const relatedArticles = useMemo(() => {
-    if (!activeArticle) return [];
-    return publishedArticles
-      .filter((a) => a.id !== activeArticle.id && a.category === activeArticle.category)
-      .concat(
-        publishedArticles.filter(
-          (a) => a.id !== activeArticle.id && a.category !== activeArticle.category
-        )
-      )
-      .slice(0, 4);
-  }, [activeArticle, publishedArticles]);
+  const relatedArticles = useMemo(() => activeArticle
+    ? relevant(publishedArticles,activeArticle,locale) : [], [activeArticle,publishedArticles,locale]);
 
   const pendingReportsCount = useMemo(
     () => citizenReports.filter((r) => r.status === 'pending').length,

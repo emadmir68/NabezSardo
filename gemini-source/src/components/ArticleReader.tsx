@@ -1,6 +1,6 @@
 import { isOneLineBrief } from '../utils/briefs.mjs';
 import { StoryButton } from './StoryButton';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -52,7 +52,15 @@ export function ArticleReader({
   onNotify,
 }: ArticleReaderProps) {
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [fontScale, setFontScale] = useState<FontScale>('md');
+  const [fontScale, setFontScale] = useState<FontScale>(() => {
+    try {const v=localStorage.getItem('ns-reader-size'); if(v==='sm'||v==='lg')return v;}catch{}
+    return 'md';
+  });
+  const galleryRef=useRef<HTMLDialogElement>(null);
+  const [photo,setPhoto]=useState(0);
+  const gallery=article.gallery||[];
+  const movePhoto=(delta:number)=>setPhoto(i=>(i+delta+gallery.length)%gallery.length);
+  useEffect(()=>{galleryRef.current?.close();setPhoto(0)},[article.id]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
 
@@ -233,7 +241,8 @@ export function ArticleReader({
                   <button
                     key={size}
                     type="button"
-                    onClick={() => setFontScale(size)}
+                    aria-pressed={fontScale===size}
+                    onClick={() => {setFontScale(size);try{localStorage.setItem('ns-reader-size',size)}catch{}}}
                     className={`min-w-[36px] min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       fontScale === size
                         ? 'bg-gradient-to-b from-[#F1D79A] to-[#BA8433] text-[#080A10]'
@@ -425,7 +434,7 @@ export function ArticleReader({
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {article.gallery.map((src, i) => (
-                  <div
+                  <button type="button" onClick={()=>{setPhoto(i);galleryRef.current?.showModal()}}
                     key={i}
                     className="aspect-[16/10] rounded-xl overflow-hidden border border-[#D9CEBA] dark:border-[#252E42] bg-[#0B0F18]"
                   >
@@ -434,9 +443,17 @@ export function ArticleReader({
                       alt={`${article.title[locale]} - ${i + 1}`}
                       className="w-full h-full object-cover"
                     />
-                  </div>
+                  </button>
                 ))}
               </div>
+              <dialog ref={galleryRef} className="ns-gallery" aria-label={locale==='fa'?'گزارش تصویری':'Gallery'}
+                onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();movePhoto((e.key==='ArrowLeft')===(locale==='fa')?1:-1)}}}>
+                <div><button type="button" onClick={()=>galleryRef.current?.close()}>{locale==='fa'?'بستن ×':'Close ×'}</button>
+                  <span aria-live="polite">{formatNumber(photo+1,locale)} / {formatNumber(gallery.length,locale)}</span></div>
+                {gallery[photo]&&<img src={gallery[photo]} alt={article.title[locale]}/>}
+                {gallery.length>1&&<div><button type="button" onClick={()=>movePhoto(-1)}>{locale==='fa'?'قبلی':'Previous'}</button>
+                <button type="button" onClick={()=>movePhoto(1)}>{locale==='fa'?'بعدی':'Next'}</button></div>}
+              </dialog>
             </div>
           )}
 

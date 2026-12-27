@@ -47,3 +47,9 @@
 @media(max-width:850px){
  .pg-site.aurum .edition-opening .pg-hero-v2:has(.pg-hero-controls) .pg-hero-copy{padding-bottom:66px}
 }
+.ns-gallery{margin:auto;width:min(96vw,1100px);max-height:96dvh;background:#10171d;color:white;border:1px solid #fff3;border-radius:16px;padding:12px}
+.ns-gallery::backdrop{background:#050a10ed}
+.ns-gallery img{object-fit:contain;width:100%;height:calc(94dvh - 144px)}
+.ns-gallery>div{display:flex;align-items:center;justify-content:space-between}
+.ns-gallery button{min-height:44px;padding:0 20px;background:#ffffff16;border-radius:22px}
+body:has(.ns-gallery[open]){overflow:hidden}
