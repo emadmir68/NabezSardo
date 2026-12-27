@@ -1,3 +1,4 @@
+import { ReelTools } from './ReelTools';
 import { fetchLiveArticleByKey } from '../services/api';
 import { storyZip } from '../utils/storyPages.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -159,6 +160,7 @@ export default function StoryStudio({article:a,locale:l,close}:{article:Article;
           <button type="button" onClick={copy}><Link size={16}/>{msg('کپی لینک خبر','Copy link')}</button>
           {multi&&<button type="button" className="story-zip" onClick={saveAll} disabled={!file||packing}><Download size={17}/>{msg('ذخیره همهٔ اسلایدها (ZIP)','Save all slides (ZIP)')}</button>}
         </div>
+        {story&&<ReelTools article={story} locale={l}/>}
         {manualLink&&<input dir="ltr" readOnly aria-label={msg('لینک خبر','Article link')} onFocus={e=>e.target.select()} value={link}/>}
       </div>
     </div>

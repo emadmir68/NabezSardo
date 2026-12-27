@@ -16,3 +16,9 @@ test('desk chart excludes drafts, escapes titles and preserves missing statuses'
  assert.match(html,/&lt;test&gt;/);assert.match(html,/ارسال شد/);assert.match(html,/ثبت نشده/);
  assert.doesNotMatch(html,/draftItem/);
 });
+test('digest uses the latest Tehran publication date, excluding drafts, duplicates and future items',async()=>{
+ const {dailyHeadlines}=await import('../gemini-source/src/utils/reelDays.mjs');
+ const make=(fa,date,status='published')=>({title:{fa},publishedAt:'2026-12-'+date+':00Z',status});
+ const list=[make('قدیمی','26T20:29'),make('اول','26T20:30'),make('دوم','27T03:30'),make('دوم','27T03:31'),make('بعد','28T10:00'),make('پیش‌نویس','27T09:00','draft')];
+ assert.deepEqual(dailyHeadlines(list,'fa',Date.parse('2026-12-27T10:00Z')).map(a=>a.title.fa),['دوم','اول']);
+});

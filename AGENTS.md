@@ -114,3 +114,6 @@ Keep the stored font-size preference, accessible gallery and topic-ranked relate
 
 ## Newsroom desk
 Keep private metrics and draft preview in the administration shell. Queue search is local and never changes a delivery state.
+
+## Vertical news video
+Keep browser-local silent video exports separate from poster downloads. The bulletin uses only published headlines from the most recent Tehran publication day. Never auto-send exports.
