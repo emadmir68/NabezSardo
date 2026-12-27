@@ -5,10 +5,15 @@ import {dailyHeadlines} from './reelDays.mjs';
 import {formatShortDate,getCategoryLabel,cleanEditorialDeck} from './formatters';
 
 type Slide={a:Article;art:Awaited<ReturnType<typeof storyArtwork>>};
-const formats=['video/mp4;codecs=avc1.42002a','video/mp4','video/webm;codecs=vp8','video/webm'];
+const formats=['video/mp4','video/mp4;codecs=avc1.42002a','video/webm;codecs=vp8','video/webm'];
+function recorderFormats():string[]{
+ if(typeof MediaRecorder==='undefined'||typeof HTMLCanvasElement==='undefined'||typeof HTMLCanvasElement.prototype.captureStream!=='function')return [];
+ return formats.filter(type=>{try{return typeof MediaRecorder.isTypeSupported!=='function'||MediaRecorder.isTypeSupported(type)}catch{return false}});
+}
 export function supportedFormat(){
- return typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function'
-  ? formats.find(t=>MediaRecorder.isTypeSupported(t)):undefined;
+ const found=recorderFormats();
+ if(found.length)return found[0];
+ return typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function'?'default':undefined;
 }
 const clean=(v:string)=>v.replace(/&(?:amp;)?(?:quot|#34);/gi,'"').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim();
 function paint(c:CanvasRenderingContext2D,s:Slide,l:Locale,t:number,i:number,n:number,daily:boolean){
@@ -75,8 +80,8 @@ async function loadDigest(signal:AbortSignal){
 }
 
 async function encodeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,progress:(v:number)=>void){
- const mimeType=supportedFormat();
-
+ const canRecord=typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function';
+ const recorderTypes=canRecord?recorderFormats():[];
  const feed=daily?await loadDigest(signal):null;
  const items:Article[]=daily?dailyHeadlines(feed?.articles||[],l):[a];
  if(!items.length)throw Error('empty');
@@ -84,69 +89,131 @@ async function encodeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,pr
  const frames=await Promise.all(items.map(async item=>({a:item,art:await storyArtwork(item,signal)})));
  signal.throwIfAborted();
  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
- const c=canvas.getContext('2d',{alpha:false})!;
+ const c=canvas.getContext('2d',{alpha:false});
+ if(!c)throw Error('canvas-context');
  const duration=daily?6000:10000;
+ const totalSeconds=duration*frames.length/1000;
+ const draw=(time:number)=>{
+  const raw=Math.max(0,Math.min(frames.length-0.000001,time*1000/duration));
+  const index=Math.min(frames.length-1,Math.floor(raw));
+  paint(c,frames[index],l,raw-index,index,frames.length,daily);
+  progress(Math.max(0,Math.min(99,Math.floor(Math.min(frames.length,time*1000/duration)*100/frames.length))));
+ };
  const portable=await import('./portableVideo');
  try{
-  const video=await portable.renderMp4(canvas,duration*frames.length/1000,time=>{
-   const position=time*1000/duration,i=Math.floor(position);
-   paint(c,frames[i],l,position-i,i,frames.length,daily);
-   progress(Math.floor(position*100/frames.length));
-  },signal);
-  if(video)return video;
- }catch(error){if(!mimeType||signal.aborted)throw error}
+  const video=await portable.renderMp4(canvas,totalSeconds,draw,signal);
+  if(video&&video.size>0){progress(100);return video;}
+ }catch(error){
+  if(signal.aborted)throw error;
+  console.warn('WebCodecs MP4 render failed; trying browser recorder',error);
+ }
  signal.throwIfAborted();
- if(!mimeType)throw Error('format');
- const stream=canvas.captureStream(24);
- try{
-  const recorded=await new Promise<File>((resolve,reject)=>{
-   const rec=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:3500000});
-   const chunks:Blob[]=[];let tick=0;
-   const stop=()=>{clearInterval(tick);if(rec.state!=='inactive')rec.stop()};
-   const cancel=()=>{stop();reject(Error('cancelled'))};
-   const visible=()=>{if(document.hidden)cancel()};
-   const release=()=>{clearInterval(tick);signal.removeEventListener('abort',cancel);document.removeEventListener('visibilitychange',visible)};
-   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   rec.onerror=()=>{release();reject(Error('encoder'))};
-   rec.onstop=()=>{
-    release();
-    if(!chunks.length){reject(Error('empty'));return}
-    const ext=mimeType.includes('mp4')?'mp4':'webm';
-    resolve(new File(chunks,'NabzSardo-'+(daily?'digest':'reel')+'-'+Date.now()+'.'+ext,{type:'video/'+ext}));
-   };
-   const start=performance.now();
-   const draw=()=>{
-    const time=performance.now()-start;
-    if(time>=duration*frames.length){stop();return}
-    const i=Math.floor(time/duration);
-    try{paint(c,frames[i],l,time%duration/duration,i,frames.length,daily);progress(Math.floor(time*100/(duration*frames.length)))}
-    catch(e){release();stop();reject(e)}
-   };
-   rec.start();signal.addEventListener('abort',cancel,{once:true});document.addEventListener('visibilitychange',visible);
-   tick=window.setInterval(draw,1000/24);draw();
-  });
-  return recorded.type==='video/mp4'?await portable.flattenMp4(recorded,signal):recorded;
- }finally{stream.getTracks().forEach(track=>track.stop())}
+ if(!canRecord)throw Error('format');
+ const candidates:(string|undefined)[]=[...recorderTypes,undefined];
+ let lastError:unknown=null;
+ const fps=20,bitRate=2200000;
+ for(const type of candidates){
+  signal.throwIfAborted();
+  const stream=canvas.captureStream(fps);
+  try{
+   const recorded=await new Promise<File>((resolve,reject)=>{
+    let rec:MediaRecorder;
+    try{
+     const options:MediaRecorderOptions={videoBitsPerSecond:bitRate};
+     if(type)options.mimeType=type;
+     rec=new MediaRecorder(stream,options);
+    }catch(error){reject(error);return}
+    const chunks:Blob[]=[];
+    let tick=0,watchdog=0,settled=false;
+    const cleanup=()=>{
+     clearInterval(tick);clearTimeout(watchdog);
+     signal.removeEventListener('abort',cancel);
+     document.removeEventListener('visibilitychange',visible);
+    };
+    const stop=()=>{try{if(rec.state!=='inactive')rec.stop()}catch{}};
+    const fail=(error:unknown)=>{
+     if(settled)return;
+     settled=true;cleanup();stop();
+     reject(error instanceof Error?error:new Error(String(error)));
+    };
+    const cancel=()=>fail(new Error('cancelled'));
+    const visible=()=>{if(document.hidden)fail(new Error('page-hidden'))};
+    const started=performance.now();
+    const drawFrame=()=>{
+     if(settled)return;
+     if(signal.aborted){fail(new Error('cancelled'));return}
+     if(document.hidden){fail(new Error('page-hidden'));return}
+     const elapsed=performance.now()-started;
+     try{draw(Math.min(totalSeconds,elapsed/1000))}catch(error){fail(error);return}
+     if(elapsed>=totalSeconds*1000)stop();
+    };
+    rec.ondataavailable=event=>{if(event.data&&event.data.size)chunks.push(event.data)};
+    rec.onerror=()=>fail(new Error('encoder'));
+    rec.onstop=()=>{
+     if(settled)return;
+     settled=true;cleanup();
+     const finalType=rec.mimeType||type||'video/webm';
+     const blob=new Blob(chunks,{type:finalType});
+     if(!blob.size){reject(new Error('empty'));return}
+     const ext=/mp4/i.test(finalType)?'mp4':'webm';
+     resolve(new File([blob],'NabzSardo-'+(daily?'digest':'reel')+'-'+Date.now()+'.'+ext,{type:finalType}));
+    };
+    signal.addEventListener('abort',cancel,{once:true});
+    document.addEventListener('visibilitychange',visible);
+    try{rec.start(1000)}catch(error){fail(error);return}
+    tick=window.setInterval(drawFrame,1000/fps);
+    watchdog=window.setTimeout(()=>fail(new Error('record-timeout')),totalSeconds*1000+20000);
+    drawFrame();
+   });
+   if(/video\/mp4/i.test(recorded.type)){
+    try{
+     const flattened=await portable.flattenMp4(recorded,signal);
+     if(flattened.size){progress(100);return flattened;}
+    }catch(error){
+     if(signal.aborted)throw error;
+     console.warn('MP4 flatten failed; retaining original recording',error);
+    }
+   }
+   progress(100);
+   return recorded;
+  }catch(error){
+   lastError=error;
+   if(signal.aborted)throw error;
+   console.warn('MediaRecorder attempt failed',type||'default',error);
+  }finally{
+   stream.getTracks().forEach(track=>track.stop());
+  }
+ }
+ throw lastError||new Error('recording-failed');
 }
 
 export async function makeReel(...args:Parameters<typeof encodeReel>){
  const blob=await encodeReel(...args);
  const signal=args[3];signal.throwIfAborted();
+ if(!blob||blob.size<2048)throw Error('empty-video');
  const player=document.createElement('video'),url=URL.createObjectURL(blob);
- player.muted=true;player.playsInline=true;player.preload='auto';
  try{
   await new Promise<void>((resolve,reject)=>{
-   const stop=()=>reject(Error('decode'));
-   const timer=setTimeout(stop,12000);
+   const stop=()=>reject(Error('decode-timeout'));
+   const timer=setTimeout(stop,20000);
    const clear=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop)};
    signal.addEventListener('abort',stop,{once:true});
-   player.onerror=()=>{clear();stop()};
-   player.onloadeddata=()=>{clear();if(player.videoWidth===720&&player.videoHeight===1280&&player.duration>0)resolve();else stop()};
+   player.onerror=()=>{clear();reject(Error('decode'))};
+   player.onloadeddata=()=>{
+    clear();
+    if(player.videoWidth>0&&player.videoHeight>0&&player.duration>0)resolve();
+    else reject(Error('decode-metadata'));
+   };
    player.src=url;player.load();
   });
+ }catch(error){
+  if(signal.aborted)throw error;
+  // A browser may encode a valid file but be unable to preview its codec.
+  // Keep the downloadable video instead of discarding it on local preview failure.
+  console.warn('Reel preview unavailable; preserving generated file',error);
  }finally{
   player.onerror=null;player.onloadeddata=null;player.removeAttribute('src');player.load();URL.revokeObjectURL(url);
  }
  const ext=blob.type.includes('mp4')?'mp4':'webm';
- return new File([blob],'NabzSardo-'+(args[2]?'digest':'reel')+'-'+Date.now()+'.'+ext,{type:blob.type});
+ return new File([blob],'NabzSardo-'+(args[2]?'digest':'reel')+'-'+Date.now()+'.'+ext,{type:blob.type||'video/'+ext});
 }
