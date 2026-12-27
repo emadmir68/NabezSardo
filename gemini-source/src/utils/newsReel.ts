@@ -1,3 +1,4 @@
+// Mobile compatibility: retry supported recorder formats and keep encoded downloads if local preview decoding is unavailable.
 import {fetchLiveArticles} from '../services/api';
 import type {Article,Locale} from '../types/news';
 import {storyArtwork,storyFonts} from './storyPoster';
