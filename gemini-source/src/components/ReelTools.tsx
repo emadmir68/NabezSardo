@@ -22,7 +22,7 @@ export function ReelTools({article,locale}:Readonly<{article:Article;locale:Loca
  }
  return <details className="ns-reels">
    <summary>{fa?'ساخت ریلز و مرور اخبار':'News reels and digest'}</summary>
-   {!fmt?<p>{fa?'مرورگر از ضبط ویدئو پشتیبانی نمی‌کند.':'Recording unavailable in this browser.'}</p>:<>
+   {!fmt&&typeof VideoEncoder==='undefined'?<p>{fa?'مرورگر از ضبط ویدئو پشتیبانی نمی‌کند.':'Recording unavailable in this browser.'}</p>:<>
    <p>{fa?'بدون صدا · مرور حداکثر چهار تیتر از آخرین روز انتشار. تا پایان ضبط صفحه را باز نگه دارید.':'Silent · Up to four headlines from the latest publication day. Keep this tab visible.'}</p>
    <div className="story-tools">
     {progress===null?<>
@@ -31,7 +31,7 @@ export function ReelTools({article,locale}:Readonly<{article:Article;locale:Loca
     </>:<><progress max="100" value={progress} aria-label={fa?'پیشرفت ساخت':'Rendering'}/><button type="button" onClick={()=>active.current?.abort()}>{fa?'لغو':'Cancel'} {progress}%</button></>}
    </div>
    {error&&<p role="alert">{fa?'ضبط کامل نشد. صفحه را باز نگه دارید و دوباره تلاش کنید.':'Recording failed. Keep the tab visible and retry.'}</p>}
-   {video&&<div className="ns-movie"><video controls playsInline src={video.url}/><a href={video.url} download={video.name}>{fa?'ذخیره ویدئو':'Download video'} · {video.name.split('.').pop()?.toUpperCase()}</a></div>}
+   {video&&<div className="ns-movie"><video controls muted playsInline preload="auto" src={video.url}/><a href={video.url} download={video.name}>{fa?'ذخیره ویدئو':'Download video'} · {video.name.split('.').pop()?.toUpperCase()}</a></div>}
    </>}
  </details>
 }

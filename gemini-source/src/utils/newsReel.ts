@@ -64,9 +64,9 @@ function paint(c:CanvasRenderingContext2D,s:Slide,l:Locale,t:number,i:number,n:n
  label('NABZESARDO.IR',24,1133,'#f3d9b3',700,'center',360);
  c.restore();
 }
-export async function makeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,progress:(v:number)=>void){
+async function encodeReel(a:Article,l:Locale,daily:boolean,signal:AbortSignal,progress:(v:number)=>void){
  const mimeType=supportedFormat();
- if(!mimeType)throw Error('format');
+
  const feed=daily?await fetchLiveArticles({summary:true,signal}):null;
  const items:Article[]=daily?dailyHeadlines(feed?.articles||[],l):[a];
  if(!items.length)throw Error('empty');
@@ -76,9 +76,20 @@ export async function makeReel(a:Article,l:Locale,daily:boolean,signal:AbortSign
  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
  const c=canvas.getContext('2d',{alpha:false})!;
  const duration=daily?6000:10000;
+ const portable=await import('./portableVideo');
+ try{
+  const video=await portable.renderMp4(canvas,duration*frames.length/1000,time=>{
+   const position=time*1000/duration,i=Math.floor(position);
+   paint(c,frames[i],l,position-i,i,frames.length,daily);
+   progress(Math.floor(position*100/frames.length));
+  },signal);
+  if(video)return video;
+ }catch(error){if(!mimeType||signal.aborted)throw error}
+ signal.throwIfAborted();
+ if(!mimeType)throw Error('format');
  const stream=canvas.captureStream(24);
  try{
-  return await new Promise<File>((resolve,reject)=>{
+  const recorded=await new Promise<File>((resolve,reject)=>{
    const rec=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:3500000});
    const chunks:Blob[]=[];let tick=0;
    const stop=()=>{clearInterval(tick);if(rec.state!=='inactive')rec.stop()};
@@ -104,5 +115,28 @@ export async function makeReel(a:Article,l:Locale,daily:boolean,signal:AbortSign
    rec.start();signal.addEventListener('abort',cancel,{once:true});document.addEventListener('visibilitychange',visible);
    tick=window.setInterval(draw,1000/24);draw();
   });
+  return recorded.type==='video/mp4'?await portable.flattenMp4(recorded,signal):recorded;
  }finally{stream.getTracks().forEach(track=>track.stop())}
+}
+
+export async function makeReel(...args:Parameters<typeof encodeReel>){
+ const blob=await encodeReel(...args);
+ const signal=args[3];signal.throwIfAborted();
+ const player=document.createElement('video'),url=URL.createObjectURL(blob);
+ player.muted=true;player.playsInline=true;player.preload='auto';
+ try{
+  await new Promise<void>((resolve,reject)=>{
+   const stop=()=>reject(Error('decode'));
+   const timer=setTimeout(stop,12000);
+   const clear=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop)};
+   signal.addEventListener('abort',stop,{once:true});
+   player.onerror=()=>{clear();stop()};
+   player.onloadeddata=()=>{clear();if(player.videoWidth===720&&player.videoHeight===1280&&player.duration>0)resolve();else stop()};
+   player.src=url;player.load();
+  });
+ }finally{
+  player.onerror=null;player.onloadeddata=null;player.removeAttribute('src');player.load();URL.revokeObjectURL(url);
+ }
+ const ext=blob.type.includes('mp4')?'mp4':'webm';
+ return new File([blob],'NabzSardo-'+(args[2]?'digest':'reel')+'-'+Date.now()+'.'+ext,{type:blob.type});
 }
