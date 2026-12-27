@@ -689,10 +689,10 @@ async function handleFastPublic(request,url,pathname,ctx){
     pathname==="/"||pathname==="/all-news"||pathname==="/search"||pathname==="/about"||pathname==="/editorial-policy"||pathname==="/follow-up"||pathname==="/contact"||pathname==="/send-news"||
     /^\/local\/(sardouiyeh|jiroft|anbarabad|kahnuj|south-kerman)$/.test(pathname)||/^\/(?:n|news)\//.test(pathname)||/^\/category\//.test(pathname);
   if(!recognized)return null;
-  const db=await loadPublicDbFast();
+  const {db,publishedList}=await getPublicSnapshot();
   let body="",status=200,articleId="";
   if(pathname==="/")body=views.home(db);
-  else if(pathname==="/all-news")body=views.archive(db,Object.fromEntries(url.searchParams));
+  else if(pathname==="/all-news")body=views.archive(db,Object.fromEntries(url.searchParams),publishedList);
   else if(pathname==="/search")body=views.search(db,url.searchParams.get("q")||"");
   else if(pathname==="/about")body=views.simple(db,"about");
   else if(pathname==="/editorial-policy")body=views.editorialPolicy(db);
@@ -2408,6 +2408,13 @@ export default {
             }
           }).transform(shell);
         }
+      }
+      // The public login form has no dependency on the editorial database.
+      // POST, sessions and protected routes continue through the existing handlers.
+      if(request.method==='GET'&&p==='/admin/login'){
+        const form=views.login(url.searchParams.get('error')==='1');
+        return fastHtml(url.searchParams.get('gemini')==='1'
+          ?form.replace('action="/admin/login"','action="/admin/login?gemini=1"'):form);
       }
       const fastPublic=await handleFastPublic(request,url,p,ctx);
       if(fastPublic)return fastPublic;
