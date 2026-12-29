@@ -73,7 +73,8 @@ export function persianDate(d, withTime = false) {
 }
 export function persianWeekdayDate(d) {
   try {
-    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(d).map(x => [x.type, x.value]));
+    return `${parts.weekday} ${parts.day} ${parts.month} ${parts.year}`;
   } catch { return persianDate(d); }
 }
 export function relativeTime(d, now = new Date()) {

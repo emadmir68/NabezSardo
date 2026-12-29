@@ -66,6 +66,21 @@
     });
   }
 
+  /* Blank-upload guard: some uploaded covers are solid black; show the designed cover instead. */
+  const probe = d.createElement('canvas'); probe.width = probe.height = 8;
+  const pctx = probe.getContext && probe.getContext('2d', { willReadFrequently: true });
+  const inspect = img => {
+    if (!pctx || !img.naturalWidth) return;
+    try {
+      pctx.clearRect(0, 0, 8, 8); pctx.drawImage(img, 0, 0, 8, 8);
+      const px = pctx.getImageData(0, 0, 8, 8).data; let sum = 0, sq = 0, n = 0;
+      for (let i = 0; i < px.length; i += 4) { const l = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += l; sq += l * l; n++; }
+      const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+      if ((mean < 10 || mean > 250) && sd < 4) { img.parentNode.classList.add('lx-media--designed'); img.remove(); }
+    } catch {}
+  };
+  d.querySelectorAll('img[data-guard]').forEach(img => { if (img.complete) inspect(img); else img.addEventListener('load', () => inspect(img), { once: true }); });
+
   /* Tehran clock */
   const clock = d.querySelector('[data-clock]');
   if (clock) {

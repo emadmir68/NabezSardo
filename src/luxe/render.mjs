@@ -32,11 +32,13 @@ function media(a, ctx, { size = 'card', eager = false } = {}) {
   const h = hashOf(a.id || title);
   const style = `--hue:${(c.hue + (h % 28) - 14 + 360) % 360};--tilt:${(h % 40) - 20}deg`;
   const sizes = size === 'hero' ? '(min-width: 1000px) 62vw, 100vw' : size === 'wide' ? '(min-width: 900px) 50vw, 100vw' : '(min-width: 1100px) 25vw, (min-width: 700px) 45vw, 100vw';
+  const art = `<svg class="lx-media__art" viewBox="0 0 400 225" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#m-${c.motif}"/></svg><span class="lx-media__label">${esc(c.name)}</span>`;
   if (v.kind === 'designed') {
-    return `<div class="lx-media lx-media--designed" style="${style}" data-cat="${esc(c.id)}"><svg viewBox="0 0 400 225" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#m-${c.motif}"/></svg><span class="lx-media__label">${esc(c.name)}</span></div>`;
+    return `<div class="lx-media lx-media--designed" style="${style}" data-cat="${esc(c.id)}">${art}</div>`;
   }
+  // The designed cover sits underneath: it shows if the upload fails or turns out to be blank.
   const badge = v.kind === 'illustration' ? '<span class="lx-badge-art" title="تصویرسازی نمادین؛ عکس واقعی خبر نیست">تصویرسازی</span>' : '';
-  return `<div class="lx-media" style="${style}"><img src="${esc(v.src)}" alt="${esc(v.kind === 'photo' ? title : '')}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" sizes="${sizes}" onerror="this.parentNode.classList.add('lx-media--broken');this.remove()">${badge}</div>`;
+  return `<div class="lx-media lx-media--photo" style="${style}" data-cat="${esc(c.id)}">${art}<img src="${esc(v.src)}" alt="${esc(v.kind === 'photo' ? title : '')}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" sizes="${sizes}" data-guard onerror="this.parentNode.classList.add('lx-media--designed');this.remove()">${badge}</div>`;
 }
 
 function metaLine(a, ctx, { region = true } = {}) {
