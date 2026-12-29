@@ -18,16 +18,18 @@ async function loadData() {
   return cache;
 }
 
-// Some uploaded covers are ~1 KB solid-black files. Check the newest candidates once (HEAD, cached)
+// Some uploaded covers are ~1 KB solid-black files. Check the newest candidates once (1-byte range, cached)
 // so the cinematic masthead never opens on an empty frame. Read-only; nothing is written anywhere.
 const sizeCache = new Map();
 async function blankUploads(articles) {
   const urls = sortByDate(articles).slice(0, 40).map(a => visualOf(a)).filter(v => v.kind !== 'designed' && v.src.startsWith('/uploads/')).map(v => v.src).slice(0, 14);
   await Promise.all(urls.filter(u => !sizeCache.has(u)).map(async u => {
     try {
-      const r = await fetch(ORIGIN + u, { method: 'HEAD' });
-      const len = Number(r.headers.get('content-length') || 0);
-      sizeCache.set(u, r.ok ? len : 0);
+      // The origin does not answer HEAD for uploads; a one-byte range request reports the full size.
+      const r = await fetch(ORIGIN + u, { headers: { range: 'bytes=0-0' } });
+      const total = Number(String(r.headers.get('content-range') || '').split('/')[1] || (r.status === 200 ? r.headers.get('content-length') : 0) || 0);
+      try { await r.body?.cancel(); } catch {}
+      sizeCache.set(u, r.ok ? total : 0);
     } catch { /* unknown: leave unjudged */ }
   }));
   return new Set(urls.filter(u => sizeCache.has(u) && sizeCache.get(u) > 0 && sizeCache.get(u) < 4000));
