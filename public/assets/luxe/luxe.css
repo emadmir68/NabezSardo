@@ -299,7 +299,8 @@ p{margin:0}
   .lx-split{grid-template-columns:1fr 1fr}
   .lx-regions{grid-template-columns:repeat(5,1fr)}
   .lx-filters{grid-template-columns:2fr 1fr 1fr auto auto}
-  .lx-hero{padding:54px 0 56px}
+  .lx-hero{padding:54px 0 150px}
+  .lx-pulse-line{bottom:18%}
 }
 @media (min-width:1000px){
   :root{--header-h:72px}

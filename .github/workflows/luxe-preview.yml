@@ -94,7 +94,9 @@ jobs:
                 await pg.waitForTimeout(1500);
                 await pg.screenshot({ path: `shots/${vw}-${name}.png` });
                 await pg.screenshot({ path: `shots/${vw}-${name}-full.png`, fullPage: true });
-                const m = await pg.evaluate(() => ({ overflowX: document.documentElement.scrollWidth - innerWidth, h1: [...document.querySelectorAll('h1')].map(x => x.textContent.trim()).slice(0, 2) }));
+                await pg.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); } scrollTo(0, 0); });
+                await pg.waitForTimeout(2500);
+                const m = await pg.evaluate(() => ({ overflowX: document.documentElement.scrollWidth - innerWidth, h1: [...document.querySelectorAll('h1')].map(x => x.textContent.trim()).slice(0, 2), photos: document.querySelectorAll('.lx-media--photo img').length, fellBack: document.querySelectorAll('.lx-media--photo.lx-media--designed').length, designed: document.querySelectorAll('.lx-media--designed').length }));
                 console.log(vw, name, JSON.stringify(m));
                 await pg.close();
               }
