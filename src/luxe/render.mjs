@@ -311,9 +311,9 @@ function articlePage(ctx, a) {
 <div class="lx-article__glow" aria-hidden="true"></div>
 <div class="lx-wrap lx-wrap--read">
 <nav class="lx-crumbs" aria-label="مسیر"><a href="/">خانه</a><span aria-hidden="true">/</span><a href="/category/${c.slug}">${esc(c.name)}</a></nav>
-<div class="lx-article__kickers"><a class="lx-chip" style="--hue:${c.hue}" href="/category/${c.slug}">${esc(c.name)}</a>${kicker ? `<span class="lx-kicker">${esc(kicker)}</span>` : ''}</div>
-<h1 class="lx-article__title">${esc(title)}</h1>
-${showDeck ? `<p class="lx-article__deck">${esc(deck)}</p>` : ''}
+<div class="lx-article__kickers"><a class="lx-chip article-category-pill" style="--hue:${c.hue}" href="/category/${c.slug}"><span class="lang-fa">${esc(c.name)}</span></a>${kicker ? `<span class="lx-kicker">${esc(kicker)}</span>` : ''}</div>
+<h1 class="lx-article__title"><span class="lang-fa">${esc(title)}</span></h1>
+${showDeck ? `<p class="lx-article__deck article-deck"><span class="lang-fa">${esc(deck)}</span></p>` : ''}
 <div class="lx-article__meta">${meta}</div>
 </div>
 </header>
@@ -336,7 +336,7 @@ ${share}
   return page(ctx, {
     title, description: deck || paragraphs[0] || title, canonical: url, active: 'cat:' + c.id, body, bodyClass: 'lx-article-page',
     og: { type: 'article', title, image: v.kind !== 'designed' ? v.src : '', url }, schema,
-    scripts: `<script src="/assets/instagram-post.js" defer></script><script src="/assets/text-story.js" defer></script>`
+    scripts: `<link rel="stylesheet" href="/assets/text-story.css"><script src="/assets/instagram-post.js" defer></script><script src="/assets/text-story.js" defer></script>`
   });
 }
 
