@@ -54,3 +54,13 @@ test('motion and transparency preferences are respected',()=>{
   assert.match(css,/prefers-reduced-transparency:reduce/);
   assert.match(css,/font-display:swap/);
 });
+test('luxe noir: one restrained accent, no per-category colour, no clip-art covers',()=>{
+  const {html}=render('/');
+  assert.match(css,/--gold:#c8a96a/);
+  assert.doesNotMatch(css,/hsl\(var\(--hue/);
+  assert.doesNotMatch(html,/--hue:/);
+  assert.doesNotMatch(css,/Estedad/);
+  assert.match(css,/font-family:"Naskh Luxe"/);
+  assert.match(html,/class="lx-hero[^"]*" data-hero/);
+  assert.match(html,/<h1 class="lx-hero__title">نبض ساردو<\/h1>/);
+});

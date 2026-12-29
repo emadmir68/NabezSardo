@@ -1,4 +1,4 @@
-/* Nabz Sardo — Luxe Glass 2026 interactions. Progressive enhancement only: every page works without it. */
+/* Nabz Sardo — Luxe Noir interactions. Progressive enhancement only: every page works without it. */
 (() => {
   'use strict';
   const d = document, root = d.documentElement;
@@ -33,18 +33,10 @@
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
-  /* Living masthead: pointer parallax on mountain layers */
-  if (hero && fine.matches && !reduce.matches) {
-    hero.addEventListener('pointermove', e => {
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty('--px', (((e.clientX - r.left) / r.width) - 0.5).toFixed(3));
-    }, { passive: true });
-  }
-
   /* 3D glass tilt + specular sheen */
   if (fine.matches && !reduce.matches) {
     d.querySelectorAll('[data-tilt]').forEach(el => {
-      const max = el.hasAttribute('data-tilt-soft') ? 3.5 : 7;
+      const max = el.hasAttribute('data-tilt-soft') ? 1.6 : 3; // degrees: a slow, restrained lean
       let raf = 0;
       el.addEventListener('pointerenter', () => el.classList.add('is-tilting'));
       el.addEventListener('pointermove', e => {

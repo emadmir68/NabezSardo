@@ -2,6 +2,7 @@
 // It reads only the public, already-vetted production news API and serves the new templates.
 // No D1, queues, cron, AI, Arvan or admin access is bound to this Worker.
 import { renderLuxe, notFoundLuxe } from './render.mjs';
+import { visualOf, sortByDate } from './data.mjs';
 
 const ORIGIN = 'https://nabzesardo.ir';
 const NOINDEX = { 'x-robots-tag': 'noindex, nofollow, noarchive' };
@@ -15,6 +16,21 @@ async function loadData() {
   ]);
   cache = { at: Date.now(), articles: Array.isArray(a.articles) ? a.articles : [], config: c || {} };
   return cache;
+}
+
+// Some uploaded covers are ~1 KB solid-black files. Check the newest candidates once (HEAD, cached)
+// so the cinematic masthead never opens on an empty frame. Read-only; nothing is written anywhere.
+const sizeCache = new Map();
+async function blankUploads(articles) {
+  const urls = sortByDate(articles).slice(0, 40).map(a => visualOf(a)).filter(v => v.kind !== 'designed' && v.src.startsWith('/uploads/')).map(v => v.src).slice(0, 14);
+  await Promise.all(urls.filter(u => !sizeCache.has(u)).map(async u => {
+    try {
+      const r = await fetch(ORIGIN + u, { method: 'HEAD' });
+      const len = Number(r.headers.get('content-length') || 0);
+      sizeCache.set(u, r.ok ? len : 0);
+    } catch { /* unknown: leave unjudged */ }
+  }));
+  return new Set(urls.filter(u => sizeCache.has(u) && sizeCache.get(u) > 0 && sizeCache.get(u) < 4000));
 }
 
 function html(body, status = 200) {
@@ -52,7 +68,8 @@ export default {
       return Response.redirect(ORIGIN + url.pathname + url.search, 302);
     }
     const data = await loadData();
-    const out = renderLuxe(p, url.searchParams, { articles: data.articles, config: data.config, preview: true, version: env.LUXE_ASSET_VERSION || undefined });
+    const blank = await blankUploads(data.articles).catch(() => new Set());
+    const out = renderLuxe(p, url.searchParams, { articles: data.articles, config: data.config, preview: true, blank, version: env.LUXE_ASSET_VERSION || undefined });
     if (out) return html(out.html, out.status);
     const nf = notFoundLuxe({ articles: data.articles, preview: true, version: env.LUXE_ASSET_VERSION || undefined });
     return html(nf.html, 404);
