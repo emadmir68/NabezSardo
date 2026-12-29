@@ -1,5 +1,0 @@
-Claude homepage production redeploy
-source-main-commit: d101679a738d5d662121fb50f5cbf2e1320d36f1
-synced-cloudflare-commit: 7509ba1cc2489c14fc7d95315db2ffc8ef685e52
-requested-date: 2026-10-21
-reason: deploy synced Claude homepage design to Cloudflare production
