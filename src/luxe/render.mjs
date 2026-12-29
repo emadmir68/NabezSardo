@@ -13,7 +13,28 @@ function visual(a, ctx) {
 }
 import { MOTIF_SPRITE, mastheadArt, LOGO_MARK } from './art.mjs';
 
-export const LUXE_VERSION = 'luxe-noir-2026-12-29';
+export const LUXE_VERSION = 'luxe-looks-2026-12-29';
+
+// Three candidate design directions layered over the shared templates, chosen with ?look=a|b|c on the preview.
+// No look = the current default. Only the stylesheet, fonts, ambient layer and theme colour differ.
+export const LOOKS = {
+  a: { name: 'Pearl Glass', theme: '#f4f3f8', fonts: ['vazirmatn-var.woff2'] },
+  b: { name: 'Royal Night', theme: '#141043', fonts: ['vazirmatn-var.woff2', 'parastoo-bold.woff2'] },
+  c: { name: 'Sunset Editorial', theme: '#f6a96b', fonts: ['vazirmatn-var.woff2', 'markazi-var.woff2'] }
+};
+function lookOf(params) { const v = String((params && params.look) || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(LOOKS, v) ? v : ''; }
+
+// Keep the chosen look while browsing: internal page links and on-site forms carry ?look=.
+function carryLook(html, look) {
+  if (!look) return html;
+  const skip = /^\/(?:assets|uploads|admin|api|studio|send-news|contact|feed\.xml|favicon)/;
+  return html
+    .replace(/href="(\/(?!\/)[^"#]*)(#[^"]*)?"/g, (m, u, hash = '') => {
+      if (skip.test(u) || /[?&]look=/.test(u)) return m;
+      return `href="${u}${u.includes('?') ? '&amp;' : '?'}look=${look}${hash}"`;
+    })
+    .replace(/(<form class="lx-(?:search|filters)"[^>]*>)/g, `$1<input type="hidden" name="look" value="${look}">`);
+}
 const SITE = 'https://nabzesardo.ir';
 const NAV = [
   { href: '/', label: 'خانه', key: 'home' },
@@ -140,7 +161,7 @@ function page(ctx, { title, description = '', canonical = '/', active = '', body
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta name="robots" content="${robots}">
-<meta name="theme-color" content="#0b0b0d">
+<meta name="theme-color" content="${ctx.look ? LOOKS[ctx.look].theme : '#0b0b0d'}">
 <link rel="canonical" href="${esc(canon)}">
 <meta property="og:site_name" content="نبض ساردو">
 <meta property="og:locale" content="fa_IR">
@@ -152,12 +173,13 @@ function page(ctx, { title, description = '', canonical = '/', active = '', body
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="alternate" type="application/rss+xml" title="نبض ساردو" href="/feed.xml">
-<link rel="preload" href="${assetUrl(ctx, 'fonts/vazirmatn-var.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="${assetUrl(ctx, 'fonts/naskh-var.woff2')}" as="font" type="font/woff2" crossorigin>
+${(ctx.look ? LOOKS[ctx.look].fonts : ['vazirmatn-var.woff2', 'naskh-var.woff2']).map(f => `<link rel="preload" href="${assetUrl(ctx, 'fonts/' + f)}" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="${assetUrl(ctx, 'luxe.css')}">
+${ctx.look ? `<link rel="stylesheet" href="${assetUrl(ctx, 'look-' + ctx.look + '.css')}">` : ''}
 ${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
-<body class="lx ${bodyClass}">
+<body class="lx ${bodyClass}${ctx.look ? ' lx-look lx-look-' + ctx.look : ''}"${ctx.look ? ` data-look="${ctx.look}"` : ''}>
+${ctx.look ? '<div class="lx-ambient" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : ''}
 ${MOTIF_SPRITE}
 ${header(ctx, active)}
 ${ownTicker ? '' : ticker(ctx)}
@@ -381,9 +403,10 @@ function simplePage(ctx, kind) {
 export function renderLuxe(pathname, searchParams, data) {
   const p = String(pathname || '/').replace(/\/+$/, '') || '/';
   const params = Object.fromEntries(searchParams || []);
-  const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null };
+  const look = lookOf(params);
+  const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, look };
   ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published'));
-  const ok = html => ({ status: 200, html });
+  const ok = html => ({ status: 200, html: carryLook(html, look) });
   if (p === '/') return ok(home(ctx));
   if (p === '/all-news' || p === '/archive') return ok(archive(ctx, params));
   if (p === '/search') return ok(searchPage(ctx, params));
@@ -401,7 +424,8 @@ export function renderLuxe(pathname, searchParams, data) {
 }
 
 export function notFoundLuxe(data) {
-  const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, latest: sortByDate(data.articles || []), query: '' };
+  const look = lookOf(data.params || {});
+  const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, latest: sortByDate(data.articles || []), query: '', look };
   const body = `<section class="lx-pagehead"><div class="lx-wrap"><span class="lx-kicker">خطای ۴۰۴</span><h1>این صفحه پیدا نشد</h1><p>ممکن است خبر حذف شده یا نشانی آن تغییر کرده باشد.</p><p><a class="lx-btn lx-btn--gold" href="/">بازگشت به صفحه اصلی</a></p></div></section><div class="lx-wrap lx-sec"><div class="lx-grid lx-grid--3">${ctx.latest.slice(0, 3).map((a, i) => card(a, ctx, 'std', i)).join('')}</div></div>`;
-  return { status: 404, html: page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body }) };
+  return { status: 404, html: carryLook(page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body }), look) };
 }

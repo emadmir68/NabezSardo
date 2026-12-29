@@ -73,7 +73,7 @@ export default {
     const blank = await blankUploads(data.articles).catch(() => new Set());
     const out = renderLuxe(p, url.searchParams, { articles: data.articles, config: data.config, preview: true, blank, version: env.LUXE_ASSET_VERSION || undefined });
     if (out) return html(out.html, out.status);
-    const nf = notFoundLuxe({ articles: data.articles, preview: true, version: env.LUXE_ASSET_VERSION || undefined });
+    const nf = notFoundLuxe({ articles: data.articles, params: Object.fromEntries(url.searchParams), preview: true, version: env.LUXE_ASSET_VERSION || undefined });
     return html(nf.html, 404);
   }
 };

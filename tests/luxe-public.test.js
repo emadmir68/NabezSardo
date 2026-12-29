@@ -64,3 +64,28 @@ test('luxe noir: one restrained accent, no per-category colour, no clip-art cove
   assert.match(html,/class="lx-hero[^"]*" data-hero/);
   assert.match(html,/<h1 class="lx-hero__title">نبض ساردو<\/h1>/);
 });
+test('design looks: ?look=a|b|c layer a stylesheet and keep the look while browsing; default unchanged',()=>{
+  const base=render('/').html;
+  assert.doesNotMatch(base,/look-[abc]\.css/);
+  assert.doesNotMatch(base,/lx-ambient/);
+  for(const l of ['a','b','c']){
+    const {html}=render('/','look='+l);
+    assert.match(html,new RegExp(`look-${l}\\.css`));
+    assert.match(html,new RegExp(`class="lx [^"]*lx-look lx-look-${l}"`));
+    assert.match(html,/class="lx-ambient"/);
+    assert.match(html,new RegExp(`href="/news/abc123\\?look=${l}"`));
+    assert.match(html,new RegExp(`<input type="hidden" name="look" value="${l}">`));
+    assert.match(html,/rel="canonical" href="https:\/\/nabzesardo.ir\/"/);
+    assert.doesNotMatch(html,/href="\/assets\/[^"]*look=/);
+    const cssL=fs.readFileSync(path.join(__dirname,`../public/assets/luxe/look-${l}.css`),'utf8');
+    assert.match(cssL,/backdrop-filter:blur\(/);
+    assert.match(cssL,/prefers-reduced-motion:reduce/);
+    assert.doesNotMatch(cssL,/grayscale/);
+  }
+  assert.doesNotMatch(render('/','look=zzz').html,/look-zzz/);
+  const page2=render('/all-news','look=b&page=1').html;
+  assert.match(page2,/href="\/category\/incidents\?look=b"/);
+});
+test('photos and illustrations are always shown in full colour',()=>{
+  assert.doesNotMatch(css,/filter:grayscale/);
+});

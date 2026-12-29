@@ -1,4 +1,4 @@
-/* Nabz Sardo — "Luxe Noir" design system (2026-12-29 rework).
+/* Nabz Sardo — "Luxe Noir" design system (default; ?look=a|b|c layers look-*.css on top) (2026-12-29 rework).
    Graphite base, layered frosted glass, one champagne accent in hairlines and small labels.
    Display: Noto Naskh Arabic (editorial headlines). Text & UI: Vazirmatn. RTL, mobile-first, CSS-first. */
 @font-face{font-family:"Vazirmatn";src:url("fonts/vazirmatn-var.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -105,7 +105,7 @@ p{margin:0}
 .lx-sky{position:absolute;inset:0;z-index:-1;pointer-events:none}
 .lx-sky__photo{position:absolute;inset:-4%;transform:translate3d(0,calc(var(--sy,0) * 60px),0)}
 .lx-sky__photo img{width:100%;height:100%;object-fit:cover;filter:saturate(.82) contrast(1.06) brightness(.82);animation:lx-kenburns 38s var(--ease) infinite alternate;transform-origin:60% 40%}
-.lx-hero--illus .lx-sky__photo img{filter:grayscale(1) contrast(1.1) brightness(.62)}
+.lx-hero--illus .lx-sky__photo img{filter:saturate(1) brightness(.78)}
 .lx-sky__shade{position:absolute;inset:0;background:
   linear-gradient(180deg,rgba(8,8,10,.62) 0%,rgba(8,8,10,.12) 26%,rgba(8,8,10,.18) 46%,rgba(8,8,10,.86) 78%,#0b0b0d 100%),
   linear-gradient(270deg,rgba(8,8,10,.55),transparent 55%),
@@ -137,6 +137,7 @@ p{margin:0}
 .lx-side__thumb img{width:100%;height:100%;object-fit:cover;filter:saturate(.85);transition:transform 1.2s var(--slow)}
 .lx-side a:hover .lx-side__thumb img{transform:scale(1.05)}
 .lx-side__text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lx-side__text .lx-chip{align-self:flex-start}
 .lx-side__text b{font-family:var(--display);font-weight:500;font-size:1rem;line-height:1.7;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .4s}
 .lx-side a:hover b{color:var(--gold-2)}
 .lx-side__text time{font-size:.72rem;color:var(--text-3)}
@@ -162,9 +163,8 @@ p{margin:0}
 .lx-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.88) contrast(1.03);transition:transform 1.6s var(--slow),filter 1.2s var(--ease)}
 .lx-media--photo .lx-media__art,.lx-media--photo .lx-media__label{visibility:hidden}
 .lx-media--photo.lx-media--designed .lx-media__art,.lx-media--photo.lx-media--designed .lx-media__label{visibility:visible}
-.lx-media--illus img{filter:grayscale(1) brightness(.5) contrast(1.28)}
-.lx-media--illus::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(200,169,106,.22),rgba(60,52,38,.25));mix-blend-mode:color;pointer-events:none}
-.lx-side__thumb.lx-media--illus img{filter:grayscale(1) brightness(.5) contrast(1.28)}
+/* Photographs and illustrations always keep their full colour. */
+.lx-media--illus img,.lx-side__thumb.lx-media--illus img{filter:none}
 .lx-badge-art{position:absolute;top:12px;inset-inline-end:12px;z-index:2;padding:3px 8px;border-radius:2px;font-size:.66rem;font-weight:400;line-height:1.6;color:var(--text-2);background:rgba(10,10,12,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--line)}
 .lx-badge-art--inline{position:static;display:inline-block;padding:0 6px;background:transparent;border-color:var(--line-2)}
 
@@ -187,7 +187,7 @@ p{margin:0}
 .lx-card--feature .lx-card__link,.lx-card--wide .lx-card__link{display:block;min-height:100%}
 .lx-card--feature .lx-media,.lx-card--wide .lx-media{position:absolute;inset:0;aspect-ratio:auto;border-radius:inherit}
 .lx-card--feature .lx-media::after,.lx-card--wide .lx-media::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(8,8,10,.7))}
-.lx-card--feature .lx-media--illus::after,.lx-card--wide .lx-media--illus::after{background:linear-gradient(180deg,rgba(200,169,106,.08),rgba(8,8,10,.72));mix-blend-mode:normal}
+.lx-card--feature .lx-media--illus::after,.lx-card--wide .lx-media--illus::after{background:linear-gradient(180deg,transparent 35%,rgba(8,8,10,.7))}
 .lx-card--feature .lx-card__body,.lx-card--wide .lx-card__body{position:absolute;inset-inline:14px;bottom:14px;padding:20px 22px 22px;border-radius:6px;background:rgba(16,16,19,.48);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border:1px solid rgba(255,255,255,.1);box-shadow:var(--hi)}
 .lx-card--feature,.lx-card--wide{min-height:420px}
 .lx-card--feature .lx-card__title{font-size:clamp(1.3rem,2.2vw,1.8rem);line-height:1.6;-webkit-line-clamp:3}
