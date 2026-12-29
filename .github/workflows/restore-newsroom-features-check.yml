@@ -28,15 +28,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q nabz-sardo-original-gemini-design.zip -d /tmp/nabz-feature-restore
-          cp -a gemini-source/src/. /tmp/nabz-feature-restore/src/
-          cp gemini-source/index.html /tmp/nabz-feature-restore/index.html
-          cp gemini-source/package.json /tmp/nabz-feature-restore/package.json
-          cp gemini-source/package-lock.json /tmp/nabz-feature-restore/package-lock.json
-          cp gemini-source/vite.config.ts /tmp/nabz-feature-restore/vite.config.ts
-          cp gemini-source/tsconfig.json /tmp/nabz-feature-restore/tsconfig.json
+          # Build exactly like the production deploy workflow (the old design zip was retired).
+          rm -rf /tmp/nabz-feature-restore
+          cp -a gemini-source /tmp/nabz-feature-restore
           cd /tmp/nabz-feature-restore
-          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
           test -f dist/index.html
           test -d dist/assets
