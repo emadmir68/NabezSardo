@@ -13,16 +13,21 @@ function visual(a, ctx) {
 }
 import { MOTIF_SPRITE, mastheadArt, LOGO_MARK } from './art.mjs';
 
-export const LUXE_VERSION = 'luxe-looks-2026-12-29';
+export const LUXE_VERSION = 'luxe-look-a-default-2026-12-29';
 
-// Three candidate design directions layered over the shared templates, chosen with ?look=a|b|c on the preview.
-// No look = the current default. Only the stylesheet, fonts, ambient layer and theme colour differ.
+// Three design directions layered over the shared templates. The owner picked A "Pearl Glass" (2026-12-29),
+// so no ?look shows A; ?look=b|c still show the other candidates and ?look=noir the original Luxe Noir base.
+// Only the stylesheet, fonts, ambient layer and theme colour differ.
 export const LOOKS = {
   a: { name: 'Pearl Glass', theme: '#f4f3f8', fonts: ['vazirmatn-var.woff2'] },
   b: { name: 'Royal Night', theme: '#141043', fonts: ['vazirmatn-var.woff2', 'parastoo-bold.woff2'] },
   c: { name: 'Sunset Editorial', theme: '#f6a96b', fonts: ['vazirmatn-var.woff2', 'markazi-var.woff2'] }
 };
-function lookOf(params) { const v = String((params && params.look) || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(LOOKS, v) ? v : ''; }
+export const DEFAULT_LOOK = 'a';
+// The ?look value the reader chose explicitly ('' when none or unknown); 'noir' selects the plain Luxe Noir base.
+function lookParam(params) { const v = String((params && params.look) || '').toLowerCase(); return v === 'noir' || Object.prototype.hasOwnProperty.call(LOOKS, v) ? v : ''; }
+// The look actually styled: an explicit choice, else the default. '' = Luxe Noir (no look stylesheet).
+function lookOf(params) { const v = lookParam(params); return v === 'noir' ? '' : (v || DEFAULT_LOOK); }
 
 // Keep the chosen look while browsing: internal page links and on-site forms carry ?look=.
 function carryLook(html, look) {
@@ -406,7 +411,7 @@ export function renderLuxe(pathname, searchParams, data) {
   const look = lookOf(params);
   const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, look };
   ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published'));
-  const ok = html => ({ status: 200, html: carryLook(html, look) });
+  const ok = html => ({ status: 200, html: carryLook(html, lookParam(params)) });
   if (p === '/') return ok(home(ctx));
   if (p === '/all-news' || p === '/archive') return ok(archive(ctx, params));
   if (p === '/search') return ok(searchPage(ctx, params));
@@ -427,5 +432,5 @@ export function notFoundLuxe(data) {
   const look = lookOf(data.params || {});
   const ctx = { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, latest: sortByDate(data.articles || []), query: '', look };
   const body = `<section class="lx-pagehead"><div class="lx-wrap"><span class="lx-kicker">خطای ۴۰۴</span><h1>این صفحه پیدا نشد</h1><p>ممکن است خبر حذف شده یا نشانی آن تغییر کرده باشد.</p><p><a class="lx-btn lx-btn--gold" href="/">بازگشت به صفحه اصلی</a></p></div></section><div class="lx-wrap lx-sec"><div class="lx-grid lx-grid--3">${ctx.latest.slice(0, 3).map((a, i) => card(a, ctx, 'std', i)).join('')}</div></div>`;
-  return { status: 404, html: carryLook(page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body }), look) };
+  return { status: 404, html: carryLook(page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body }), lookParam(data.params || {})) };
 }

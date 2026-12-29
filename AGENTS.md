@@ -5,6 +5,7 @@ This repository serves the news site https://nabzesardo.ir. The editorial rules 
 ## Design
 
 - The public visual design is being redone at the owner's request (2026-12-29) on branch `redesign/luxe-glass-2026`; its approved description is added here when the owner approves it. Until then the design rules below are functional only.
+- Owner picked look A "Pearl Glass" (2026-12-29): it is the preview default (no `?look`); `?look=b|c` and `?look=noir` (original Luxe Noir) stay reachable. Its masthead and logo wordmark use Vazirmatn 800, never hairline weights.
 - Server-rendered public pages come from `src/luxe/render.mjs`; roll back instantly with `PUBLIC_PRESENTATION="gemini"` in `wrangler.jsonc`. Crawler HTML keeps its own handler.
 - Real photos always win (cover, then gallery); otherwise a labelled illustration («تصویرسازی») or a designed category cover. Never write fallback art into editorial data.
 - Keep compact `/news/<code>` URLs, `data-article-root`, all sharing tools (Instagram post, full-text Story pages with ZIP, Story poster, vertical news reel), social previews, search, archive, short news, regional pages, labelled ad slots and the citizen-news/contact forms with every field, anti-spam control and endpoint.

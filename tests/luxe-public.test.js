@@ -64,10 +64,23 @@ test('luxe noir: one restrained accent, no per-category colour, no clip-art cove
   assert.match(html,/class="lx-hero[^"]*" data-hero/);
   assert.match(html,/<h1 class="lx-hero__title">نبض ساردو<\/h1>/);
 });
-test('design looks: ?look=a|b|c layer a stylesheet and keep the look while browsing; default unchanged',()=>{
+test('design looks: Pearl Glass (A) is the default; ?look=b|c|noir stay reachable and carry while browsing',()=>{
   const base=render('/').html;
-  assert.doesNotMatch(base,/look-[abc]\.css/);
-  assert.doesNotMatch(base,/lx-ambient/);
+  assert.equal(R.DEFAULT_LOOK,'a');
+  assert.match(base,/look-a\.css/);
+  assert.doesNotMatch(base,/look-[bc]\.css/);
+  assert.match(base,/class="lx [^"]*lx-look lx-look-a"/);
+  assert.match(base,/class="lx-ambient"/);
+  assert.match(base,/href="\/news\/abc123"/);
+  assert.doesNotMatch(base,/[?&]look=/);
+  const noir=render('/','look=noir').html;
+  assert.doesNotMatch(noir,/look-[abc]\.css/);
+  assert.doesNotMatch(noir,/lx-ambient/);
+  assert.match(noir,/href="\/news\/abc123\?look=noir"/);
+  assert.match(noir,/<input type="hidden" name="look" value="noir">/);
+  const cssA=fs.readFileSync(path.join(__dirname,'../public/assets/luxe/look-a.css'),'utf8');
+  assert.match(cssA,/\.lx-look-a \.lx-hero__title\{[^}]*font-weight:800/);
+  assert.match(cssA,/\.lx-look-a \.lx-brand__text b\{[^}]*font-weight:800/);
   for(const l of ['a','b','c']){
     const {html}=render('/','look='+l);
     assert.match(html,new RegExp(`look-${l}\\.css`));
@@ -83,6 +96,7 @@ test('design looks: ?look=a|b|c layer a stylesheet and keep the look while brows
     assert.doesNotMatch(cssL,/grayscale/);
   }
   assert.doesNotMatch(render('/','look=zzz').html,/look-zzz/);
+  assert.match(render('/','look=zzz').html,/look-a\.css/);
   const page2=render('/all-news','look=b&page=1').html;
   assert.match(page2,/href="\/category\/incidents\?look=b"/);
 });
