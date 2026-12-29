@@ -8,7 +8,10 @@ const require = createRequire(import.meta.url);
 const { cleanHeadline } = require('./headline-clean.cjs');
 
 const [, , exportFile, outDir = 'headline-cleanup-out'] = process.argv;
-const raw = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
+const text = fs.readFileSync(exportFile, 'utf8');
+// Wrangler may print progress lines before the JSON payload.
+const start = text.search(/^\s*[\[{]/m);
+const raw = JSON.parse(start >= 0 ? text.slice(start) : text);
 const rows = (Array.isArray(raw) ? raw[0]?.results : raw.results) || [];
 if (!rows.length) throw new Error('No article rows in export');
 fs.mkdirSync(outDir, { recursive: true });
@@ -46,5 +49,6 @@ for (const c of changes) {
 }
 flush();
 fs.writeFileSync(path.join(outDir, 'apply.sql'), statements.join('\n\n') + '\n');
+statements.forEach((st, i) => fs.writeFileSync(path.join(outDir, `apply-${String(i + 1).padStart(2, '0')}.sql`), st + '\n'));
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify({ articles: rows.length, changed: changes.length, statements: statements.length, maxStatementBytes: Math.max(0, ...statements.map(s => Buffer.byteLength(s))) }, null, 2));
 console.log(`articles=${rows.length} changed=${changes.length} statements=${statements.length}`);
