@@ -81,7 +81,7 @@ p{margin:0}
 .lx-search button{position:absolute;inset-inline-end:2px;width:30px;height:30px;display:grid;place-items:center;border:0;background:none;color:var(--text-2);cursor:pointer}
 
 /* Home: the header floats over the cinematic masthead until the page scrolls. */
-.lx-home-page .lx-header{background:linear-gradient(180deg,rgba(8,8,10,.55),rgba(8,8,10,0));border-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+.lx-home-page .lx-header{background:linear-gradient(180deg,rgba(8,8,10,.55),rgba(8,8,10,0)) border-box;border-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
 .lx-home-page .lx-header.is-scrolled{background:rgba(11,11,13,.74);border-color:var(--line);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 .lx-home-page .lx-main{margin-top:calc(-1 * var(--header-h))}
 
@@ -362,6 +362,18 @@ p{margin:0}
   .lx-article__body .lx-prose{text-align:start}
   .lx-cta{padding:30px 22px}
   .lx-static{padding:24px 20px}
+}
+@media (max-width:639px){
+  /* Phones: standard cards become compact image-led rows so the page reads like a news app, not a wall of tiles. */
+  .lx-grid{gap:12px}
+  .lx-card--std .lx-card__link{flex-direction:row;align-items:stretch}
+  .lx-card--std .lx-media{flex:0 0 34%;aspect-ratio:auto;min-height:118px;border-radius:0 var(--radius) var(--radius) 0}
+  .lx-card--std .lx-media__label{display:none}
+  .lx-card--std .lx-badge-art{top:6px;inset-inline-end:6px;padding:0 5px;font-size:.6rem}
+  .lx-card--std .lx-card__body{padding:12px 14px 14px;gap:6px;justify-content:center;min-width:0}
+  .lx-card--std .lx-card__title{font-size:.98rem;line-height:1.7}
+  .lx-card--std .lx-meta{font-size:.7rem}
+  .lx-card--std .lx-sep{margin-inline:7px}
 }
 @media (hover:none){.lx-card__sheen{display:none}}
 @media (prefers-reduced-motion:reduce){
