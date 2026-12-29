@@ -17,6 +17,7 @@ import social from "../lib/social.js";
 import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
+import { renderLuxe } from "./luxe/render.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
   const work=stateSerial.then(fn,fn);
@@ -761,6 +762,39 @@ async function handleFastPublic(request,url,pathname,ctx){
     "pragma":"no-cache",
     "expires":"0","x-nabzesardo-runtime":"cloudflare-fast-public-v1"}});
   return fastHtml(body,status);
+}
+
+
+// Luxe Glass 2026: server-rendered public pages for browsers (replaces the client-side SPA shell
+// for reader pages). Set PUBLIC_PRESENTATION="gemini" to roll back to the React shell instantly.
+function luxeEnabled(){return String(env.PUBLIC_PRESENTATION||"luxe")!=="gemini";}
+function luxeArticles(snap){
+  if(!snap.luxeArticles)snap.luxeArticles=snap.publishedList.map(a=>withArt(geminiBridge.mapArticle(a,{summary:false}),snap.artNames));
+  return snap.luxeArticles;
+}
+async function handleLuxePublic(request,url,p,ctx){
+  if(url.searchParams.has("studio")||p==="/studio")return null;
+  const snap=await getPublicSnapshot();
+  const articles=luxeArticles(snap);
+  let article=null,articleId="";
+  const m=p.match(/^\/(?:news|n)\/(.+)$/);
+  if(m){
+    const raw=snap.articleByKey.get(m[1]);
+    if(!raw)return null;
+    articleId=String(raw.id);
+    article=articles.find(x=>String(x.id)===articleId)||withArt(geminiBridge.mapArticle(raw,{summary:false}),snap.artNames);
+  }
+  const out=renderLuxe(p,url.searchParams,{articles,article,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
+  if(!out)return null;
+  if(ctx&&fastTrackablePath(p)&&!fastBot(request.headers.get("user-agent")||"")){
+    ctx.waitUntil(recordFastVisit(request,p,articleId).catch(err=>console.error("luxe-analytics",String(err?.message||err))));
+  }
+  return new Response(request.method==="HEAD"?null:out.html,{status:out.status,headers:{
+    ...securityHeaders(),
+    "content-type":"text/html; charset=utf-8",
+    "cache-control":"no-store",
+    "x-nabzesardo-presentation":"luxe-glass-2026"
+  }});
 }
 
 async function handlePublicPreview(request, url, pathname) {
@@ -2295,7 +2329,7 @@ export default {
       return serveUpload(path.basename(p),request);
     }
 
-    if ((p.startsWith("/assets/") || p.startsWith("/fonts/") || p.startsWith("/src/assets/") || p === "/hero-mosque.jpg" || p === "/header-mosque-fixed.jpg" || p.startsWith("/demo/")) && (request.method === "GET" || request.method === "HEAD")) {
+    if ((p.startsWith("/assets/") || p.startsWith("/fonts/") || p.startsWith("/src/assets/") || p === "/hero-mosque.jpg" || p === "/header-mosque-fixed.jpg") && (request.method === "GET" || request.method === "HEAD")) {
       return serveAsset(request, p);
     }
 
@@ -2390,6 +2424,10 @@ export default {
             const resolved=await handleFastPublic(request,url,p,ctx);
             if(resolved)return resolved;
           }
+        }
+        if(luxeEnabled()){
+          const luxe=await handleLuxePublic(request,url,p,ctx);
+          if(luxe)return luxe;
         }
         const edition=p==='/' ? boundedEdition(frontEdition(ctx)) : null;
         const htmlUrl=new URL('/gemini/',request.url);

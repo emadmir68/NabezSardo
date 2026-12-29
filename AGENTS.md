@@ -123,3 +123,11 @@ Keep direct article loading independent of the archive. Keep a retry action on t
 
 ## News reel export
 - Preserve the silent portrait photo sequence, staged RTL headlines and pulse sign-off for singles and daily digests. Prefer 1080p AVC MP4 with a 720p retry and recorder fallback. Allow local blob video playback.
+
+## Owner-requested Luxe Glass 2026 redesign — 2026-12-29
+- The owner asked for a full premium rebuild: dark luxury palette with a gold accent, 3D glass news cards, a living animated masthead (aurora, parallax mountain ranges, Sardouiyeh dome, pulse line), self-hosted Vazirmatn (body) and Estedad (display) fonts, and removal of dead files.
+- Browsers receive server-rendered Luxe pages from `src/luxe/render.mjs` (home, archive, category, local, search, article, about, editorial policy). No empty loading states. The `?studio=1` dashboard, `/studio`, citizen/contact forms and crawler HTML keep their existing handlers. Roll back instantly with `PUBLIC_PRESENTATION="gemini"` in `wrangler.jsonc`.
+- The breaking ticker is in normal document flow under the sticky header and never overlaps content. Navigation marks the active section. Cards are single real links to compact `/news/<code>` URLs. Articles keep `data-article-root`, Instagram post and full-text Story tools in one share bar.
+- Coverless stories use designed per-category vector covers; AI illustrations stay labelled «تصویرسازی». Real photos always win. Respect reduced motion and reduced transparency.
+- The isolated preview Worker (`nabzesardo-luxe-preview`, `.github/workflows/luxe-preview.yml`) reads only the public production API and is never bound to production routes, D1, cron, queues, AI or Arvan.
+- Old branches were archived as `archive/*` tags and `backup/pre-luxe-2026-12-29-*` tags before deletion.

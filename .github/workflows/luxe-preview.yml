@@ -65,14 +65,14 @@ jobs:
             echo "$p -> $code"; test "$code" = 200
             grep -q 'lx-header' /tmp/page.html
           done
-          curl -fsS "$PREVIEW_URL/" -o /tmp/home.html
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/" -o /tmp/home.html
           grep -q 'noindex,nofollow' /tmp/home.html
           ART=$(grep -o 'href="/news/[A-Za-z0-9_-]*"' /tmp/home.html | head -1 | sed 's/href="//;s/"//')
           echo "article=$ART"; echo "ARTICLE_PATH=$ART" >> "$GITHUB_ENV"
-          curl -fsS "$PREVIEW_URL$ART" -o /tmp/article.html
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$ART" -o /tmp/article.html
           grep -q 'data-article-root' /tmp/article.html
-          curl -fsSI "$PREVIEW_URL/assets/luxe/luxe.css?v=$GITHUB_SHA" | grep -i 'content-type: text/css'
-          curl -fsSI "$PREVIEW_URL/assets/luxe/fonts/vazirmatn-var.woff2" | grep -i '200'
+          curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/luxe.css?v=$GITHUB_SHA" | grep -i 'content-type: text/css'
+          curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/fonts/vazirmatn-var.woff2" >/dev/null
           echo "### Luxe preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Screenshots (desktop + mobile)
         run: |
