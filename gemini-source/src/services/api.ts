@@ -218,6 +218,33 @@ async function toJson(response: Response): Promise<Record<string, any>> {
   try { return (await response.json()) as Record<string, any>; } catch { return {}; }
 }
 
+// Raw server codes and "HTTP 403" never reach the editor: every failure gets a clear Persian
+// message that says nothing was saved and how to recover. An expired session (401/auth-required)
+// is recoverable without losing the open form: sign in again in a new tab, then retry.
+export const ADMIN_LOGIN_URL = '/admin/login?gemini=1';
+const ADMIN_ERROR_MESSAGES: Record<string, string> = {
+  'auth-required': 'نشست مدیریت منقضی شده است. صفحه ورود (' + ADMIN_LOGIN_URL + ') را در زبانه‌ای جدید باز کنید، دوباره وارد شوید و سپس همین دکمه را دوباره بزنید؛ اطلاعات این فرم حفظ شده است.',
+  'origin-required': 'درخواست از سوی این مرورگر تأیید نشد. صفحه را یک‌بار تازه کنید و دوباره تلاش کنید؛ هیچ تغییری ذخیره نشده است.',
+  'cross-site-request': 'درخواست از نشانی دیگری ارسال شده و پذیرفته نشد. از خود سایت nabzesardo.ir دوباره تلاش کنید؛ هیچ تغییری ذخیره نشده است.',
+  'editorial-header-required': 'نسخه صفحه مدیریت قدیمی است. صفحه را تازه کنید و دوباره تلاش کنید؛ هیچ تغییری ذخیره نشده است.',
+  'turnstile-required': 'تأیید امنیتی کامل نشد. صفحه را تازه کنید و دوباره ارسال کنید.',
+  'service-temporarily-unavailable': 'سامانه موقتاً در دسترس نیست. چند ثانیه دیگر دوباره تلاش کنید؛ هیچ تغییری ذخیره نشده است.',
+};
+export interface AdminFailure { ok: false; error: string; code: string; authExpired: boolean }
+export function adminFailure(status: number, code?: unknown): AdminFailure {
+  const raw = String(code || '').trim();
+  const authExpired = status === 401 || raw === 'auth-required';
+  const known = ADMIN_ERROR_MESSAGES[authExpired ? 'auth-required' : raw];
+  // Server messages already written in Persian (validation, conflicts) are shown as they are.
+  const persian = /[\u0600-\u06FF]/.test(raw) ? raw : '';
+  const fallback = status === 403
+    ? 'دسترسی به این عملیات تأیید نشد. صفحه را تازه کنید؛ اگر تکرار شد، خارج و دوباره وارد شوید. هیچ تغییری ذخیره نشده است.'
+    : status >= 500
+      ? 'خطای موقت سامانه؛ چند ثانیه دیگر دوباره تلاش کنید. هیچ تغییری ذخیره نشده است.'
+      : 'درخواست انجام نشد؛ هیچ تغییری ذخیره نشده است.';
+  return { ok: false, error: known || persian || fallback, code: raw || 'http-' + status, authExpired };
+}
+
 function decodeFeed(data: Record<string, unknown>): LiveFeedResult | null {
   if (!Array.isArray(data.articles)) return null;
   return {
@@ -437,7 +464,7 @@ export async function fetchAdminState(): Promise<{
   }
 }
 
-async function adminAction(payload: Record<string, unknown>): Promise<{ ok: boolean; id?: string; url?: string; error?: string; result?: Record<string, any>; monitor?: MonitorSnapshot }> {
+async function adminAction(payload: Record<string, unknown>): Promise<{ ok: boolean; id?: string; url?: string; error?: string; code?: string; authExpired?: boolean; result?: Record<string, any>; monitor?: MonitorSnapshot }> {
   try {
     const res = await fetch('/api/gemini/admin/action', {
       method: 'POST',
@@ -454,7 +481,7 @@ async function adminAction(payload: Record<string, unknown>): Promise<{ ok: bool
           result: data.result as Record<string, any> | undefined,
           monitor: data.monitor as MonitorSnapshot | undefined,
         }
-      : { ok: false, error: String(data.error || `HTTP ${res.status}`) };
+      : adminFailure(res.status, data.error);
   } catch {
     return { ok: false, error: FAILURE };
   }
@@ -560,7 +587,7 @@ export async function submitCitizenReportToApi(report: CitizenReport): Promise<{
     const data = await toJson(response);
     return response.ok && data.ok === true
       ? { ok: true }
-      : { ok: false, error: String(data.error || `HTTP ${response.status}`) };
+      : { ok: false, error: response.status === 403 || response.status === 401 ? adminFailure(response.status, data.error).error : String(data.error || adminFailure(response.status).error) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : FAILURE };
   }
@@ -585,7 +612,7 @@ export async function submitContactToApi(submission: ContactSubmission): Promise
     const data = await toJson(response);
     return response.ok && data.ok === true
       ? { ok: true }
-      : { ok: false, error: String(data.error || `ارسال پیام تأیید نشد (HTTP ${response.status}).`) };
+      : { ok: false, error: response.status === 403 ? adminFailure(403, data.error).error : String(data.error || 'ارسال پیام تأیید نشد؛ دوباره تلاش کنید.') };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : FAILURE };
   }
