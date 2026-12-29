@@ -1,0 +1,70 @@
+name: Headline cleanup (D1, one-off)
+
+# Triggered only by editing cloudflare/headline-cleanup/request.json on the redesign branch.
+# mode "dry-run" exports titles and produces the before/after CSV; mode "apply" also writes
+# the cleaned titles with a compare-and-swap UPDATE that touches only article `title` fields.
+on:
+  push:
+    branches: [redesign/luxe-glass-2026]
+    paths: ['cloudflare/headline-cleanup/request.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-headline-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read request
+        id: req
+        run: |
+          MODE=$(node -p "require('./cloudflare/headline-cleanup/request.json').mode")
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Mode: $MODE"
+      - name: Export article titles from production D1 (read-only query)
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cat > out/select.sql <<'SQL'
+          SELECT j.key AS idx, json_extract(j.value,'$.id') AS id, json_extract(j.value,'$.title') AS title, json_extract(j.value,'$.status') AS status FROM app_state, json_each(app_state.value,'$.articles') AS j WHERE app_state.key='db';
+          SQL
+          npx --yes wrangler@4.102.0 d1 execute nabzesardo-cloudflare-db --remote --json --file=out/select.sql > out/export-before.json
+          node -e 'const j=require("./out/export-before.json");console.log("rows:",(j[0]||j).results.length)'
+      - name: Build before/after CSV and guarded SQL
+        run: node scripts/headline-cleanup-d1.mjs out/export-before.json out && cat out/summary.json
+      - name: Apply guarded title updates
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -euo pipefail
+          if [ ! -s out/apply.sql ] || [ "$(tr -d '[:space:]' < out/apply.sql)" = "" ]; then echo "Nothing to apply"; exit 0; fi
+          npx --yes wrangler@4.102.0 d1 execute nabzesardo-cloudflare-db --remote --json --file=out/apply.sql > out/apply-result.json
+          cat out/apply-result.json | head -c 2000
+      - name: Verify after state
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.102.0 d1 execute nabzesardo-cloudflare-db --remote --json --file=out/select.sql > out/export-after.json
+          node scripts/headline-cleanup-d1.mjs out/export-after.json out/after-check && cat out/after-check/summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: headline-cleanup-${{ steps.req.outputs.mode }}
+          path: |
+            out/headline-cleanup.csv
+            out/summary.json
+            out/apply.sql
+            out/apply-result.json
+            out/after-check/summary.json
+            out/after-check/headline-cleanup.csv
+          if-no-files-found: ignore
