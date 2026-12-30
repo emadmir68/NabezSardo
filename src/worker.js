@@ -793,7 +793,7 @@ async function handleLuxePublic(request,url,p,ctx){
     ...securityHeaders(),
     "content-type":"text/html; charset=utf-8",
     "cache-control":"no-store",
-    "x-nabzesardo-presentation":"luxe-glass-2026"
+    "x-nabzesardo-presentation":"masterpiece-2027"
   }});
 }
 

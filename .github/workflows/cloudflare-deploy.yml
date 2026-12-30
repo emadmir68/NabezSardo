@@ -100,20 +100,20 @@ jobs:
           cp /tmp/site-health.json /tmp/worker-health.json
           curl -fsS --retry 5 --retry-delay 3 "$SITE/" -o /tmp/home.html
           curl -fsS --retry 5 --retry-delay 3 -H 'Accept: text/html' -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/129.0 Safari/537.36' "$SITE/" -o /tmp/gemini-browser.html
-          # Browsers receive the server-rendered Luxe Glass 2026 edition (no empty SPA shell).
-          grep -q 'lx-header' /tmp/gemini-browser.html
-          grep -q '/assets/luxe/luxe.css?v=' /tmp/gemini-browser.html
+          # Browsers receive the server-rendered Masterpiece 2027 edition (no empty SPA shell).
+          grep -q 'nz-masthead' /tmp/gemini-browser.html
+          grep -q '/assets/luxe/nabz.css?v=' /tmp/gemini-browser.html
           grep -q 'href="/news/' /tmp/gemini-browser.html
           if grep -q '<div id="root"></div>' /tmp/gemini-browser.html; then echo "Browser homepage still serves the empty SPA shell"; exit 1; fi
           # Headless Chromium is a visual-testing browser, not a crawler.
           curl -fsS --retry 5 --retry-delay 3 -H 'Accept: text/html' -A 'Mozilla/5.0 HeadlessChrome/130.0.0.0 Safari/537.36' "$SITE/" -o /tmp/gemini-headless.html
-          grep -q 'lx-header' /tmp/gemini-headless.html
+          grep -q 'nz-masthead' /tmp/gemini-headless.html
           # The editorial studio dashboard keeps the React app.
           curl -fsS --retry 5 --retry-delay 3 -H 'Accept: text/html' -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/129.0 Safari/537.36' "$SITE/?studio=1" -o /tmp/gemini-studio.html
           grep -q '<div id="root"></div>' /tmp/gemini-studio.html
           grep -q '/assets/index-' /tmp/gemini-studio.html
-          curl -fsS --retry 5 --retry-delay 3 "$SITE/assets/luxe/luxe.css?v=${GITHUB_SHA}" -o /tmp/luxe.css
-          grep -q 'lx-card' /tmp/luxe.css
+          curl -fsS --retry 5 --retry-delay 3 "$SITE/assets/luxe/nabz.css?v=${GITHUB_SHA}" -o /tmp/luxe.css
+          grep -q 'nz-card' /tmp/luxe.css
           curl -fsS --retry 5 --retry-delay 3 "$SITE/api/gemini/articles" -o /tmp/gemini-live-news.json
           curl -fsS --retry 5 --retry-delay 3 "$SITE/api/gemini/articles?summary=1" -o /tmp/gemini-live-summary.json
           curl -fsS --retry 5 --retry-delay 3 "$SITE/api/gemini/config" -o /tmp/gemini-config.json

@@ -1,8 +1,8 @@
-// Isolated, read-only design preview of the Luxe Glass 2026 public site.
+// Isolated, read-only design preview of the public site (Masterpiece 2027 on its branch).
 // It reads only the public, already-vetted production news API and serves the new templates.
 // No D1, queues, cron, AI, Arvan or admin access is bound to this Worker.
 import { renderLuxe, notFoundLuxe } from './render.mjs';
-import { visualOf, sortByDate } from './data.mjs';
+import { photoOf, sortByDate } from './data.mjs';
 
 const ORIGIN = 'https://nabzesardo.ir';
 const NOINDEX = { 'x-robots-tag': 'noindex, nofollow, noarchive' };
@@ -22,7 +22,7 @@ async function loadData() {
 // so the cinematic masthead never opens on an empty frame. Read-only; nothing is written anywhere.
 const sizeCache = new Map();
 async function blankUploads(articles) {
-  const urls = sortByDate(articles).slice(0, 40).map(a => visualOf(a)).filter(v => v.kind !== 'designed' && v.src.startsWith('/uploads/')).map(v => v.src).slice(0, 14);
+  const urls = sortByDate(articles).slice(0, 60).map(a => photoOf(a)).filter(u => u && u.startsWith('/uploads/')).slice(0, 20);
   await Promise.all(urls.filter(u => !sizeCache.has(u)).map(async u => {
     try {
       // The origin does not answer HEAD for uploads; a one-byte range request reports the full size.
@@ -59,7 +59,7 @@ export default {
     try { p = decodeURIComponent(p); } catch {}
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Read-only design preview', { status: 405, headers: NOINDEX });
     if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain', ...NOINDEX } });
-    if (p === '/health') return Response.json({ ok: true, name: 'nabzesardo-luxe-preview', readOnly: true, source: ORIGIN }, { headers: NOINDEX });
+    if (p === '/health') return Response.json({ ok: true, name: env.PREVIEW_NAME || 'nabzesardo-luxe-preview', readOnly: true, source: ORIGIN }, { headers: NOINDEX });
     if (p.startsWith('/assets/') || p === '/favicon.ico' || p === '/instagram-post.js' || p === '/text-story.js') return asset(request, env, p);
     if (p.startsWith('/uploads/')) {
       const up = await fetch(ORIGIN + url.pathname, { headers: { accept: request.headers.get('accept') || '*/*' } });

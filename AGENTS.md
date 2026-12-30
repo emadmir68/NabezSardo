@@ -4,10 +4,10 @@ This repository serves the news site https://nabzesardo.ir. The editorial rules 
 
 ## Design
 
-- The public visual design is being redone at the owner's request (2026-12-29) on branch `redesign/luxe-glass-2026`; its approved description is added here when the owner approves it. Until then the design rules below are functional only.
-- Owner picked look A "Pearl Glass" (2026-12-29): it is the preview default (no `?look`); `?look=b|c` and `?look=noir` (original Luxe Noir) stay reachable. Its masthead and logo wordmark use Vazirmatn 800, never hairline weights.
+- The public visual design is being redone at the owner's request. The owner rejected the Luxe Glass, Luxe Noir and Pearl Glass reskins (2026-12-29); the from-scratch candidate is "Masterpiece 2027" on branch `redesign/masterpiece-2027` (preview Worker `nabzesardo-masterpiece-preview`). Its approved description is added here when the owner approves it; until then the design rules below are functional only.
+- Masterpiece 2027 (candidate): white editorial page and ink typography, one brand red for the pulse mark, one deliberate colour per news desk (`CATEGORIES[].color` in `src/luxe/data.mjs`), Vazirmatn only (self-hosted; wordmark weight 900), 12-column grid with lead story, latest timeline, most-read, desk sections and the south-Kerman cities section. Assets: `public/assets/luxe/nabz.css` and `nabz.js`.
 - Server-rendered public pages come from `src/luxe/render.mjs`; roll back instantly with `PUBLIC_PRESENTATION="gemini"` in `wrangler.jsonc`. Crawler HTML keeps its own handler.
-- Real photos always win (cover, then gallery); otherwise a labelled illustration («تصویرسازی») or a designed category cover. Never write fallback art into editorial data.
+- Real photos always win (cover, then gallery); otherwise a designed typographic cover in the desk colour (a story with no photo can lead with its headline set on that colour). Blank (solid-colour) or too-small uploads fall back to the designed cover in the browser. AI illustrations are never used as covers; they appear only inside the article, small and labelled «تصویرسازی». Never write fallback art into editorial data.
 - Keep compact `/news/<code>` URLs, `data-article-root`, all sharing tools (Instagram post, full-text Story pages with ZIP, Story poster, vertical news reel), social previews, search, archive, short news, regional pages, labelled ad slots and the citizen-news/contact forms with every field, anti-spam control and endpoint.
 - Times and ratios never show a space after the colon (`9:30`, not `9: 30`), in stored text and on screen.
 - Studio/admin keep their paths and behavior. An expired session or a 403 shows a clear Persian message with a sign-in-again action, never a raw error.
@@ -31,7 +31,7 @@ The monitor (`lib/news-monitor.js`) applies `lib/content-policy.js` and then `li
 - Automatic distribution to Telegram and Rubika stays enabled in production. WhatsApp remains opt-in per article. Keep delivery checkpoints and duplicate-send safeguards; never replay older automatic jobs when changing distribution. Blocked content is never distributed.
 - Do not switch off a production integration, auto publishing, backups or the live routes for a local experiment. Never run inference on reader requests; keep the daily illustration cap and deduplication.
 - Preserve article saving without duplicate submissions or lost concurrent updates, the editor and administrator paths, compact article URLs, and social previews for Telegram, Rubika, WhatsApp and other crawlers.
-- The isolated preview Worker (`nabzesardo-luxe-preview`, `.github/workflows/luxe-preview.yml`) reads only the public production API and is never bound to production routes, D1, cron, queues, AI or Arvan.
+- The isolated preview Workers (`nabzesardo-luxe-preview` via `.github/workflows/luxe-preview.yml`, `nabzesardo-masterpiece-preview` via `.github/workflows/masterpiece-preview.yml`) read only the public production API and are never bound to production routes, D1, cron, queues, AI or Arvan.
 
 ## Before deployment
 

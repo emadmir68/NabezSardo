@@ -1,17 +1,19 @@
 // Nabz Sardo "Luxe Glass 2026" presentation — shared data helpers.
 // Pure functions: no bindings, no I/O. Used by the production Worker and the isolated preview.
 
+// Each desk has one deliberate editorial colour (deep enough for white text, WCAG AA) and a motif
+// for its designed typographic cover. The palette is the site's colour; photos stay untouched.
 export const CATEGORIES = [
-  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', motif: 'mountain', hue: 32 },
-  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'alert', hue: 352 },
-  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'weather', hue: 205 },
-  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'people', hue: 172 },
-  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'dome', hue: 260 },
-  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'girih', hue: 285 },
-  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'sport', hue: 140 },
-  { id: 'agriculture', slug: 'agriculture', name: 'کشاورزی', motif: 'palm', hue: 95 },
-  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', hue: 42 },
-  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', hue: 12 }
+  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', motif: 'contour', color: '#0f6b63', hue: 174 },
+  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'ripple', color: '#b42318', hue: 4 },
+  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'rain', color: '#0b5f8f', hue: 202 },
+  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'girih', color: '#34489a', hue: 228 },
+  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'arch', color: '#6a2c68', hue: 302 },
+  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'star', color: '#9a4f0c', hue: 28 },
+  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'track', color: '#2c7239', hue: 132 },
+  { id: 'agriculture', slug: 'agriculture', name: 'کشاورزی', motif: 'palm', color: '#5f6b12', hue: 68 },
+  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', color: '#1d2a45', hue: 222 },
+  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', color: '#a8401c', hue: 16 }
 ];
 export const CATEGORY_BY_ID = new Map(CATEGORIES.map(c => [c.id, c]));
 export const CATEGORY_BY_SLUG = new Map(CATEGORIES.map(c => [c.slug, c]));
@@ -96,6 +98,13 @@ export function isRealImage(url) {
   if (!u) return false;
   if (/^data:/i.test(u) || /\.svg(?:\?|$)/i.test(u)) return false;
   return !FALLBACK_IMAGE.test(u);
+}
+
+// Real photograph only (cover, then gallery): AI illustrations are never used as covers.
+export function photoOf(a) {
+  if (isRealImage(a.coverImage)) return a.coverImage;
+  const g = (Array.isArray(a.gallery) ? a.gallery : []).map(x => (typeof x === 'string' ? x : x?.url || x?.src || '')).find(isRealImage);
+  return g || '';
 }
 
 // Picks the strongest visual: real photo → gallery photo → labelled AI illustration → designed cover.
