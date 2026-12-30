@@ -6,22 +6,25 @@ import { Buffer } from "node:buffer";
  * This module intentionally uses deterministic editorial templates only.
  * No generative AI call is made here.
  */
+// Vision Glass 2027 palettes: a three-colour light field (g1,g2,g3) and a deep ink for the headline pane.
+// Accent/accent2 keep the icon colours on the field (white-led, never navy-gold).
 const THEMES={
- education:{label:"EDUCATION",accent:"#79a7ff",accent2:"#d7e6ff",bg1:"#0b1424",bg2:"#182c4b"},
- economy:{label:"ECONOMY",accent:"#d5ac5a",accent2:"#ffe2a3",bg1:"#15110b",bg2:"#332413"},
- agriculture:{label:"AGRICULTURE",accent:"#8fbd68",accent2:"#d9efab",bg1:"#0d170f",bg2:"#203620"},
- sports:{label:"SPORTS",accent:"#67c68a",accent2:"#c7f5d6",bg1:"#0b1713",bg2:"#183b2c"},
- tourism:{label:"TOURISM",accent:"#56b8b0",accent2:"#c8f2ed",bg1:"#091719",bg2:"#173a3d"},
- incidents:{label:"BREAKING",accent:"#dc5e62",accent2:"#ffc0b8",bg1:"#190c10",bg2:"#3d161c"},
- politics:{label:"PUBLIC AFFAIRS",accent:"#b95b78",accent2:"#f3c1cf",bg1:"#180d14",bg2:"#3c1829"},
- culture:{label:"CULTURE",accent:"#9c7bd0",accent2:"#e1d3fa",bg1:"#120e1d",bg2:"#2d2144"},
- roads:{label:"ROADS",accent:"#e09b55",accent2:"#ffe0b3",bg1:"#17110c",bg2:"#3a2615"},
- weather:{label:"WEATHER",accent:"#66a8ce",accent2:"#cdeaff",bg1:"#0a141b",bg2:"#1b3547"},
- energy:{label:"ENERGY",accent:"#e4be52",accent2:"#fff0a8",bg1:"#18150a",bg2:"#3a3114"},
- health:{label:"HEALTH",accent:"#5fc0a2",accent2:"#c5f4e6",bg1:"#0a1714",bg2:"#17382f"},
- local:{label:"LOCAL NEWS",accent:"#d3a85b",accent2:"#f7dda0",bg1:"#12100c",bg2:"#2d2415"},
- social:{label:"SOCIETY",accent:"#5f9fbd",accent2:"#caebf7",bg1:"#0b141a",bg2:"#193445"}
+ education:{label:"EDUCATION",g:["#1f6fe0","#2fc6e0","#6a4ff0"],ink:"#0b5ea8"},
+ economy:{label:"ECONOMY",g:["#ee8a2a","#f0b52e","#d0458a"],ink:"#a14a0d"},
+ agriculture:{label:"AGRICULTURE",g:["#6fb51c","#f0b52e","#178a5a"],ink:"#4d6b0a"},
+ sports:{label:"SPORTS",g:["#14a868","#2cd3b0","#1f6fe0"],ink:"#14733f"},
+ tourism:{label:"TOURISM",g:["#0e9f9a","#38d6c4","#2a5fe0"],ink:"#0b6e6e"},
+ incidents:{label:"BREAKING",g:["#d6363a","#ff9353","#7d1f63"],ink:"#b3261e"},
+ politics:{label:"PUBLIC AFFAIRS",g:["#6d3ae6","#d0458a","#2f2c8f"],ink:"#6b2fa8"},
+ culture:{label:"CULTURE",g:["#ee8a2a","#e65a82","#8a3fd6"],ink:"#a14a0d"},
+ roads:{label:"ROADS",g:["#ea6a1c","#f0457a","#7a2c8f"],ink:"#a8401c"},
+ weather:{label:"WEATHER",g:["#1f6fe0","#2fc6e0","#6a4ff0"],ink:"#0b5ea8"},
+ energy:{label:"ENERGY",g:["#f0b52e","#ee8a2a","#6d3ae6"],ink:"#a14a0d"},
+ health:{label:"HEALTH",g:["#14a868","#22b4d0","#3f5ee8"],ink:"#14733f"},
+ local:{label:"LOCAL NEWS",g:["#3d5ce0","#22b4d0","#9a63f2"],ink:"#3446a8"},
+ social:{label:"SOCIETY",g:["#3d5ce0","#9a63f2","#22b4d0"],ink:"#3446a8"}
 };
+for(const t of Object.values(THEMES)){t.accent="#ffffff";t.accent2="#ffffff";}
 
 function text(v="",n=700){return String(v||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim().slice(0,n)}
 function xml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
@@ -94,31 +97,39 @@ function icon(t){
 
 function svg(t,title=""){
  const x=THEMES[t]||THEMES.local;
+ const [g1,g2,g3]=x.g;
  const lines=headlineLines(title);
+ // Spatial glass cover: living colour field, two floating glass panes with the topic icon, and a frosted
+ // reading pane with the headline in deep ink. Gradients only (no filters) so rasterising stays cheap.
  return `<svg width="1200" height="675" viewBox="0 0 1200 675" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="675" gradientUnits="userSpaceOnUse"><stop stop-color="#090d14"/><stop offset=".55" stop-color="${x.bg1}"/><stop offset="1" stop-color="${x.bg2}"/></linearGradient>
-    <linearGradient id="gold" x1="0" x2="1"><stop stop-color="#8c612f"/><stop offset=".46" stop-color="#f7dda4"/><stop offset="1" stop-color="#ae7a3d"/></linearGradient>
-    <radialGradient id="glow"><stop stop-color="${x.accent}" stop-opacity=".26"/><stop offset="1" stop-color="${x.accent}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="675" gradientUnits="userSpaceOnUse"><stop stop-color="${g1}"/><stop offset="1" stop-color="${g3}"/></linearGradient>
+    <radialGradient id="l1" cx="200" cy="140" r="520" gradientUnits="userSpaceOnUse"><stop stop-color="${g2}" stop-opacity=".95"/><stop offset="1" stop-color="${g2}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="l2" cx="1080" cy="640" r="560" gradientUnits="userSpaceOnUse"><stop stop-color="#e45096" stop-opacity=".45"/><stop offset="1" stop-color="#e45096" stop-opacity="0"/></radialGradient>
+    <radialGradient id="l3" cx="60" cy="660" r="420" gradientUnits="userSpaceOnUse"><stop stop-color="#f69852" stop-opacity=".4"/><stop offset="1" stop-color="#f69852" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".42"/><stop offset="1" stop-color="#ffffff" stop-opacity=".08"/></linearGradient>
+    <linearGradient id="read" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".94"/><stop offset="1" stop-color="#f3f6ff" stop-opacity=".92"/></linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#22c6e0"/><stop offset=".5" stop-color="#3f5ee8"/><stop offset="1" stop-color="#c447a0"/></linearGradient>
+    <linearGradient id="rule" x1="0" x2="1"><stop stop-color="#7ee7ff" stop-opacity="0"/><stop offset=".3" stop-color="#7ee7ff"/><stop offset=".7" stop-color="#ff9fd0"/><stop offset="1" stop-color="#ff9fd0" stop-opacity="0"/></linearGradient>
   </defs>
   <rect width="1200" height="675" fill="url(#bg)"/>
-  <circle cx="170" cy="342" r="390" fill="url(#glow)"/>
-  <g fill="none" stroke="#f3d99e" opacity=".14"><circle cx="92" cy="340" r="255"/><circle cx="92" cy="340" r="299"/><circle cx="92" cy="340" r="343"/></g>
-  <path d="M0 525C260 414 396 549 624 470S992 402 1200 462" fill="none" stroke="${x.accent}" stroke-opacity=".18" stroke-width="2"/>
-  <rect x="35" y="35" width="1130" height="605" rx="28" fill="none" stroke="#e9c985" stroke-opacity=".36"/>
-  <rect x="49" y="49" width="1102" height="577" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".07"/>
-  <path d="M81 35h155M964 640h155" stroke="url(#gold)" stroke-width="4"/>
-  <g transform="translate(70 148) scale(.82)" opacity=".6">${icon(t)}</g>
-  <path d="M112 394h106l30-51 42 107 55-150 45 114 32-38h104" fill="none" stroke="#25180d" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M112 394h106l30-51 42 107 55-150 45 114 32-38h104" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="826" y="83" width="294" height="55" rx="27.5" fill="#ffffff" fill-opacity=".05" stroke="#e8c788" stroke-opacity=".4"/>
-  <text x="1094" y="120" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="24" font-weight="700" fill="#f8e8c8">نبض ساردو</text>
-  <text x="1098" y="207" text-anchor="end" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="3" fill="${x.accent2}">${x.label}</text>
-  <path d="M620 227h478" stroke="url(#gold)" stroke-width="2" opacity=".75"/>
-  ${lines.map((line,i)=>`<text x="1098" y="${302+i*82}" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="43" font-weight="700" fill="#fff8ee">${line}</text>`).join("")}
-  <path d="M620 522h478" stroke="#e9c985" stroke-opacity=".3"/>
-  <text x="1098" y="574" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="19" fill="#e2d4bd">رسانه محلی ساردوئیه و جنوب کرمان</text>
-  <text x="86" y="581" font-family="Arial, sans-serif" font-size="18" letter-spacing="3" fill="#ead1a2">NABEZ SARDO</text>
+  <rect width="1200" height="675" fill="url(#l1)"/>
+  <rect width="1200" height="675" fill="url(#l2)"/>
+  <rect width="1200" height="675" fill="url(#l3)"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"><path d="M0 520C240 450 380 560 620 500S960 430 1200 490"/><path d="M0 548C250 476 390 590 630 528S970 458 1200 518"/><path d="M0 576C260 502 400 618 640 556S980 486 1200 546"/></g>
+  <g transform="rotate(-14 230 250)"><rect x="90" y="90" width="300" height="330" rx="48" fill="url(#pane)" stroke="#ffffff" stroke-opacity=".65" stroke-width="2"/></g>
+  <g transform="rotate(12 360 430)"><rect x="285" y="345" width="170" height="180" rx="36" fill="url(#pane)" stroke="#ffffff" stroke-opacity=".55" stroke-width="2"/></g>
+  <g transform="translate(78 120) scale(.78)" opacity=".95">${icon(t)}</g>
+  <rect x="560" y="60" width="580" height="555" rx="40" fill="url(#read)" stroke="#ffffff" stroke-width="2"/>
+  <rect x="600" y="96" width="230" height="56" rx="28" fill="${x.ink}" fill-opacity=".09"/>
+  <rect x="1048" y="96" width="56" height="56" rx="17" fill="url(#mark)"/>
+  <path d="M1056 125h9l4-11 6 22 5-17 3 6h11" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1034" y="134" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="25" font-weight="700" fill="#0b1630">نبض ساردو</text>
+  <text x="715" y="131" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="3" fill="${x.ink}">${x.label}</text>
+  ${lines.map((line,i)=>`<text x="1100" y="${276+i*70}" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="700" fill="#0b1630">${line}</text>`).join("")}
+  <rect x="600" y="500" width="500" height="3" fill="url(#rule)"/>
+  <text x="1100" y="548" text-anchor="end" direction="rtl" font-family="DejaVu Sans, sans-serif" font-size="19" fill="#26324f">روایت زنده ساردوئیه، جیرفت و جنوب کرمان</text>
+  <text x="1100" y="586" text-anchor="end" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2" fill="${x.ink}">nabzesardo.ir</text>
  </svg>`;
 }
 
