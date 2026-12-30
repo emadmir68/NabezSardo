@@ -2290,9 +2290,13 @@ async function renderMissingNewsArt(){
 
 async function runBackgroundMaintenance(){
   await withLocalState(async()=>{
-    const before=await hydrateState({includeBackups:false});
+    let before=await hydrateState({includeBackups:false});
     await ensureAppServer();
-    try{await newsMonitor.tick({recover:true});}catch(err){console.error("news-monitor-tick",String(err?.message||err));}
+    const checkpoint=async()=>{
+      const saved=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
+      before={...before,dbText:JSON.stringify(saved.afterDb)};
+    };
+    try{await newsMonitor.tick({recover:true,checkpoint});}catch(err){console.error("news-monitor-tick",String(err?.message||err));}
     try{await articleTools.schedulerTick();}catch(err){console.error("scheduler-tick",String(err?.message||err));}
     const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
     if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
