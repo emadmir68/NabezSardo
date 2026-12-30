@@ -115,55 +115,62 @@
       [[0,38],[38,38],[49,23],[64,57],[82,6],[99,49],[114,31],[129,38],[163,38]].forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));
       ctx.stroke();ctx.restore();
     };
-    const gradient=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);
-    gradient.addColorStop(0,'#18212e');gradient.addColorStop(.44,'#080d15');gradient.addColorStop(1,'#271423');
-    ctx.fillStyle=gradient;ctx.fillRect(0,0,WIDTH,HEIGHT);
-    const glow=ctx.createRadialGradient(990,240,0,990,240,940);
-    glow.addColorStop(0,'rgba(202,165,91,.19)');glow.addColorStop(.55,'rgba(122,49,79,.08)');glow.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=glow;ctx.fillRect(0,0,WIDTH,HEIGHT);
-    ctx.strokeStyle='rgba(231,199,135,.055)';ctx.lineWidth=1;
-    for(let x=-HEIGHT;x<WIDTH;x+=90){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+HEIGHT,HEIGHT);ctx.stroke();}
-    pulse(-130,1410,7,'rgba(213,168,95,.045)',.7);
-    ctx.fillStyle='#b39157';ctx.fillRect(58,128,6,142);
-    ctx.strokeStyle='rgba(232,202,141,.28)';ctx.lineWidth=2;round(58,116,964,1700,34);ctx.stroke();
+    // Vision Glass: a living colour field (ocean blue, teal, violet, rose, amber) behind a frosted reading pane.
+    ctx.fillStyle='#1e3f8e';ctx.fillRect(0,0,WIDTH,HEIGHT);
+    const blob=(x,y,r,color)=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,WIDTH,HEIGHT);};
+    blob(980,200,760,'rgba(20,168,196,.82)');blob(60,980,820,'rgba(124,78,240,.78)');blob(900,1720,760,'rgba(228,80,150,.6)');blob(120,1900,640,'rgba(246,152,82,.55)');
+    ctx.strokeStyle='rgba(255,255,255,.06)';ctx.lineWidth=2;
+    for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(0,1380+i*34);ctx.bezierCurveTo(360,1260+i*40,720,1520+i*30,WIDTH,1340+i*36);ctx.stroke();}
+    pulse(-130,1410,7,'rgba(255,255,255,.05)',.7);
+    ctx.strokeStyle='rgba(255,255,255,.42)';ctx.lineWidth=2;round(58,116,964,1700,40);ctx.stroke();
     ctx.direction=en?'ltr':'rtl';ctx.textAlign=en?'left':'right';ctx.textBaseline='top';
     const brandX=en?248:828;
-    pulse(en?100:846,160,.7,'#f0cc86',4);
-    ctx.fillStyle='#f1d295';ctx.font='800 54px Vazirmatn, Tahoma, sans-serif';
-    ctx.fillText(en?'NABEZ SARDO':'نبض ساردو',brandX,146);
-    ctx.fillStyle='#96a5b9';ctx.font='500 25px Vazirmatn, Tahoma, sans-serif';
-    ctx.fillText(en?'LOCAL NEWSROOM / SOUTH KERMAN':'صدای خبرهای محلی · جنوب کرمان',brandX,210);
-    ctx.fillStyle='rgba(183,143,76,.12)';round(110,260,860,48,24);ctx.fill();
-    ctx.fillStyle='#d7bc8d';ctx.font='700 27px Vazirmatn, Tahoma, sans-serif';
+    // brand mark: gradient glass tile with the heartbeat line
+    const mx=en?100:868,my=150;
+    const mark=ctx.createLinearGradient(mx,my,mx+92,my+92);mark.addColorStop(0,'#22c6e0');mark.addColorStop(.5,'#3f5ee8');mark.addColorStop(1,'#c447a0');
+    ctx.fillStyle=mark;round(mx,my,92,92,28);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=2;ctx.stroke();
+    pulse(mx+10,my+28,.44,'#ffffff',8);
+    ctx.fillStyle='#ffffff';ctx.font='900 58px Vazirmatn, Tahoma, sans-serif';
+    ctx.shadowColor='rgba(10,20,80,.35)';ctx.shadowBlur=24;
+    ctx.fillText(en?'NABEZ SARDO':'نبض ساردو',brandX,144);ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(235,242,255,.9)';ctx.font='600 25px Vazirmatn, Tahoma, sans-serif';
+    ctx.fillText(en?'LOCAL NEWSROOM / SOUTH KERMAN':'روایت زنده ساردوئیه، جیرفت و جنوب کرمان',brandX,214);
+    ctx.fillStyle='rgba(255,255,255,.2)';round(110,258,860,52,26);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#ffffff';ctx.font='800 27px Vazirmatn, Tahoma, sans-serif';
     const category=String(input.category|| (en?'LOCAL REPORT':'گزارش محلی'));
     ctx.fillText(category,edge,266);
-    ctx.save();ctx.direction='ltr';ctx.textAlign=en?'right':'left';ctx.font='600 25px Arial, sans-serif';
+    ctx.save();ctx.direction='ltr';ctx.textAlign=en?'right':'left';ctx.font='700 24px Arial, sans-serif';ctx.fillStyle='rgba(255,255,255,.85)';
     ctx.fillText(index===0?'NEWS / FULL STORY':'NEWS / CONTINUED',en?950:130,271);ctx.restore();
+    ctx.save();ctx.shadowColor='rgba(10,20,60,.45)';ctx.shadowBlur=60;ctx.shadowOffsetY=22;
     const panel=ctx.createLinearGradient(90,322,990,1648);
-    panel.addColorStop(0,'rgba(37,42,52,.92)');panel.addColorStop(1,'rgba(15,21,31,.95)');
-    ctx.fillStyle=panel;round(90,322,900,1346,26);ctx.fill();
-    ctx.strokeStyle='rgba(206,220,241,.08)';ctx.lineWidth=1;ctx.stroke();
+    panel.addColorStop(0,'rgba(255,255,255,.95)');panel.addColorStop(1,'rgba(244,247,255,.94)');
+    ctx.fillStyle=panel;round(90,322,900,1346,36);ctx.fill();ctx.restore();
+    const rim=ctx.createLinearGradient(90,322,990,1668);rim.addColorStop(0,'rgba(255,255,255,1)');rim.addColorStop(.5,'rgba(255,255,255,.4)');rim.addColorStop(1,'rgba(255,255,255,.85)');
+    ctx.strokeStyle=rim;ctx.lineWidth=2;round(90,322,900,1346,36);ctx.stroke();
     const titleItems=page.items.filter(item=>item.kind==='title');
     if(titleItems.length){
       const last=titleItems[titleItems.length-1];
-      ctx.fillStyle='rgba(201,156,81,.06)';round(106,330,868,Math.min(last.y+last.height+8,1660)-330,18);ctx.fill();
-      ctx.fillStyle='#e2b96b';ctx.fillRect(en?108:965,350,4,Math.min(110,last.y+last.height-350));
+      ctx.fillStyle='rgba(61,92,224,.07)';round(106,330,868,Math.min(last.y+last.height+8,1660)-330,26);ctx.fill();
+      const bar=ctx.createLinearGradient(0,350,0,460);bar.addColorStop(0,'#22c6e0');bar.addColorStop(.5,'#3f5ee8');bar.addColorStop(1,'#c447a0');
+      ctx.fillStyle=bar;ctx.fillRect(en?108:965,350,5,Math.min(110,last.y+last.height-350));
     }
     const number=n=>Number(n).toLocaleString(en?'en-US':'fa-IR');
     for(const item of page.items){
       ctx.font=item.weight+' '+item.font+'px Vazirmatn, Tahoma, sans-serif';
       const text=item.justify?justifyText(item.text,CONTENT_WIDTH,value=>ctx.measureText(value).width):item.text;
-      ctx.fillStyle=item.kind==='title'?'#ffe8b8':'#edf1f7';ctx.fillText(text,edge,item.y);
+      ctx.fillStyle=item.kind==='title'?'#0b1630':'#17213b';ctx.fillText(text,edge,item.y);
     }
-    ctx.fillStyle='#e1bd7b';ctx.font='700 28px Vazirmatn, Tahoma, sans-serif';
+    ctx.fillStyle='#ffffff';ctx.font='800 28px Vazirmatn, Tahoma, sans-serif';
     ctx.fillText(index===total-1?(en?'END OF STORY':'پایان خبر'):(en?'CONTINUED ON NEXT STORY':'ادامه در استوری بعدی ←'),edge,1701);
-    ctx.save();ctx.direction='ltr';ctx.textAlign=en?'right':'left';ctx.fillStyle='#a8b5c6';ctx.font='600 29px Vazirmatn, Tahoma, sans-serif';
+    ctx.save();ctx.direction='ltr';ctx.textAlign=en?'right':'left';ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='700 29px Vazirmatn, Tahoma, sans-serif';
     ctx.fillText(number(index+1)+' / '+number(total),en?950:130,1701);ctx.restore();
-    ctx.fillStyle='rgba(207,167,100,.25)';ctx.fillRect(130,1750,820,1);
-    ctx.direction='ltr';ctx.textAlign='center';ctx.fillStyle='#aab6c6';ctx.font='500 24px Arial, sans-serif';
+    const rule=ctx.createLinearGradient(130,0,950,0);rule.addColorStop(0,'rgba(126,231,255,0)');rule.addColorStop(.3,'rgba(126,231,255,.9)');rule.addColorStop(.7,'rgba(255,159,208,.9)');rule.addColorStop(1,'rgba(255,159,208,0)');
+    ctx.fillStyle=rule;ctx.fillRect(130,1750,820,2);
+    ctx.direction='ltr';ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.88)';ctx.font='600 24px Arial, sans-serif';
     ctx.fillText(input.url.replace(/^https?:\/\//,''),540,1770);
-    ctx.fillStyle='#d7b370';round(320,1844,440,5,2);ctx.fill();
-    ctx.fillStyle='#fff0c5';round(320,1844,440*((index+1)/total),5,2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.3)';round(320,1844,440,6,3);ctx.fill();
+    const prog=ctx.createLinearGradient(320,0,760,0);prog.addColorStop(0,'#7ee7ff');prog.addColorStop(1,'#ff9fd0');
+    ctx.fillStyle=prog;round(320,1844,Math.max(6,440*((index+1)/total)),6,3);ctx.fill();
   }
   async function renderStories(input,onProgress=()=>{},isCancelled=()=>false){
     try{if(document.fonts)await Promise.race([Promise.all([document.fonts.load('500 52px Vazirmatn'),document.fonts.load('800 76px Vazirmatn')]),new Promise(resolve=>setTimeout(resolve,4000))]);}catch{}
