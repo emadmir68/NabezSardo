@@ -1,0 +1,30 @@
+name: Public HTML timing
+on:
+  push:
+    branches: ['ops/nabz-html-check-20261230']
+    paths: ['cloudflare/ops/public-speed-check.txt']
+permissions: {}
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Time published pages without counting views
+        shell: bash
+        run: |
+          set -eu
+          SITE=https://nabzesardo.ir
+          check(){
+            curl --compressed -fsS --max-time 25 -H 'Accept: text/html' -A 'Mozilla/5.0 HeadlessChrome/130.0.0.0 Safari/537.36' -o /tmp/page -D /tmp/headers -w "$1 status=%{http_code} ttfb=%{time_starttransfer} total=%{time_total} bytes=%{size_download} " "$SITE$2"
+            grep -q 'nz-masthead' /tmp/page
+            if grep -iq '^x-nabzesardo-luxe-cache: hit' /tmp/headers; then echo hit; else echo miss; fi
+          }
+          check home /
+          story=$(grep -oE 'href="/news/[A-Za-z0-9_-]+"' /tmp/page | sed -n '1s/href="//p' | tr -d '"')
+          test -n "$story"
+          for i in 1 2 3; do
+            check archive /all-news
+            check article "$story"
+            check home /
+            sleep 2
+          done
