@@ -92,7 +92,7 @@ export function AdminStudio({
   mediaAssets,
   siteSettings,
   contactMessages,
-  monitorSnapshot,
+  monitorSnapshot: initialMonitor,
   monitorBusy = false,
   dataSource,
   locale, theme, onToggleTheme, onRefresh,
@@ -119,6 +119,34 @@ export function AdminStudio({
   useEffect(()=>{const t=window.setInterval(()=>setClock(new Date()),30000);return()=>window.clearInterval(t);},[]);
   const refresh=async()=>{if(refreshing)return;setRefreshing(true);try{await onRefresh();}finally{setRefreshing(false);}};
   const [activeTab, setActiveTab] = useState<StudioTab>('dashboard');
+  const [monitorSnapshot,setLiveMonitor]=useState(initialMonitor);
+  useEffect(()=>{setLiveMonitor(initialMonitor);},[initialMonitor]);
+  useEffect(()=>{
+    if(activeTab!=='monitor'||monitorBusy||!initialMonitor)return;
+    const controller=new AbortController();
+    let pending=false;
+    const refresh=async()=>{
+      if(document.hidden||pending)return;
+      pending=true;
+      try{
+        const res=await fetch('/api/gemini/admin/state?monitorOnly=1',{
+          credentials:'same-origin',cache:'no-store',signal:controller.signal
+        });
+        if(!res.ok)return;
+        const data=await res.json();
+        if(!controller.signal.aborted&&data.ok&&data.monitor)setLiveMonitor(data.monitor);
+      }catch{ /* Keep the last confirmed state on transient network failures. */ }
+      finally{pending=false;}
+    };
+    void refresh();
+    const timer=window.setInterval(refresh,20000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  },[activeTab,monitorBusy,initialMonitor]);
   useEffect(()=>{if(!navOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setNavOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[navOpen]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
