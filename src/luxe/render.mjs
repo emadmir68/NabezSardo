@@ -480,6 +480,17 @@ function clean(a) {
   return { ...a, title: fix(a.title), deck: fix(a.deck) };
 }
 
+// A public snapshot is immutable until invalidated. Keep request-specific time,
+ // search filters and pagination out of this shared index.
+const preparedLists=new WeakMap();
+function prepareList(data){
+  const list=data.articles||[];
+  if(data.cacheList&&preparedLists.has(list))return preparedLists.get(list);
+  const prepared=sortByDate(list.filter(a=>!a.status||a.status==='published')).map(clean);
+  if(data.cacheList)preparedLists.set(list,prepared);
+  return prepared;
+}
+
 function makeCtx(data, params = {}) {
   return { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true };
 }
@@ -493,7 +504,7 @@ export function renderLuxe(pathname, searchParams, data) {
   const p = String(pathname || '/').replace(/\/+$/, '') || '/';
   const params = Object.fromEntries(searchParams || []);
   const ctx = makeCtx(data, params);
-  ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published')).map(clean);
+  ctx.latest = prepareList(data);
   const ok = html => ({ status: 200, html });
   if (p === '/') return ok(home(ctx));
   if (p === '/all-news' || p === '/archive') return ok(archive(ctx, params));
@@ -513,7 +524,7 @@ export function renderLuxe(pathname, searchParams, data) {
 
 export function notFoundLuxe(data) {
   const ctx = makeCtx(data, data.params || {});
-  ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published')).map(clean);
+  ctx.latest = prepareList(data);
   const body = `<section class="nz-wrap nz-404"><div class="nz-404__glass nz-glass"><span class="nz-404__code" aria-hidden="true">۴۰۴</span><div class="nz-404__text"><span class="nz-phead__eyebrow">خطای ۴۰۴</span><h1>این صفحه پیدا نشد</h1><p>ممکن است خبر حذف شده یا نشانی آن تغییر کرده باشد. از صفحه نخست یا جستجو ادامه دهید.</p><form class="nz-filters nz-filters--search" action="/search" method="get" role="search"><label><span>جستجو در خبرها</span><input type="search" name="q" placeholder="عبارت مورد نظر"></label><button class="nz-btn nz-btn--ink" type="submit">جستجو</button></form><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/">بازگشت به صفحه نخست</a></p></div></div></section><section class="nz-wrap nz-section">${sectionHead('تازه‌ترین خبرها', { href: '/all-news' })}<div class="nz-grid3">${ctx.latest.slice(0, 3).map(a => storyCard(a, ctx)).join('')}</div></section>`;
   return { status: 404, html: page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body, ticker: false }) };
 }

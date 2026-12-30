@@ -487,9 +487,31 @@ async function adminAction(payload: Record<string, unknown>): Promise<{ ok: bool
   }
 }
 
+// Only re-encode new large JPEG uploads, never existing URLs or animated images.
+async function smallerCover(src: string): Promise<string> {
+  if(typeof src!=='string'||!src.startsWith('data:image/jpeg;base64,')||src.length<350000||src.length>14000000)return src;
+  try {
+    const img=new Image();
+    img.src=src;
+    await img.decode();
+    if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>32000000)return src;
+    const ratio=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.round(img.naturalWidth*ratio);
+    canvas.height=Math.round(img.naturalHeight*ratio);
+    const context=canvas.getContext('2d');
+    if(!context)return src;
+    context.imageSmoothingQuality='high';
+    context.drawImage(img,0,0,canvas.width,canvas.height);
+    const output=canvas.toDataURL('image/webp',0.92);
+    return output.startsWith('data:image/webp;base64,')&&output.length<src.length*0.9?output:src;
+  }catch{return src;}
+}
+
 export async function syncArticleToApi(article: Article, isNew: boolean, token: string | null): Promise<{ ok: boolean; id?: string; error?: string }> {
   if (!token) return { ok: false, error: 'ورود به مدیریت لازم است.' };
-  return adminAction({ action: 'save', article, isNew });
+  const coverImage=await smallerCover(article.coverImage || '');
+  return adminAction({ action: 'save', article:{...article,coverImage}, isNew });
 }
 
 export async function deleteArticleFromApi(id: string, token: string | null): Promise<{ ok: boolean; error?: string }> {

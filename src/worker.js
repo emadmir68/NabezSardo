@@ -449,10 +449,9 @@ function resetPublicDbCache(){
 async function getPublicSnapshot(){
   const nowMs=Date.now();
   if(publicDbCache.db&&nowMs-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return publicDbCache;
-  await ensureTrafficSchema();
   const [text,viewRows,artNames]=await Promise.all([
     getState("db"),
-    env.DB.prepare("SELECT article_id,views FROM article_view_counts").all(),
+    ensureTrafficSchema().then(()=>env.DB.prepare("SELECT article_id,views FROM article_view_counts").all()),
     publishedArt(env.DB).catch(()=>new Set())
   ]);
   const db=store.normalizeEditorialDb(safeJson(text,{settings:{},categories:[],articles:[],contacts:[],citizens:[]}));
@@ -778,7 +777,11 @@ function luxeArticles(snap){
 const LUXE_HTML_CACHE_TTL_MS=300000;
 function luxeCacheKey(url){
   const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-luxe1");
-  const q=new URLSearchParams(url.searchParams);q.delete("__cv");q.sort();
+  const q=new URLSearchParams(url.searchParams);
+  for(const key of [...q.keys()]){
+    if(key==="__cv"||/^(utm_.*|fbclid|gclid|igshid|mc_cid|mc_eid)$/i.test(key))q.delete(key);
+  }
+  q.sort();
   const qs=q.toString();
   return new Request("https://nabzesardo.ir/__edge_luxe"+url.pathname+"?"+(qs?qs+"&":"")+"__cv="+ver,{method:"GET"});
 }
@@ -830,7 +833,7 @@ async function handleLuxePublic(request,url,p,ctx){
     articleId=String(raw.id);
     article=articles.find(x=>String(x.id)===articleId)||withArt(geminiBridge.mapArticle(raw,{summary:false}),snap.artNames);
   }
-  const out=renderLuxe(p,url.searchParams,{articles,article,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
+  const out=renderLuxe(p,url.searchParams,{articles,article,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
   if(!out)return null;
   if(out.status===200&&p!=="/admin/login"){
     if(ctx)ctx.waitUntil(luxeCachePut(url,out.html,out.status,articleId));
@@ -1640,7 +1643,7 @@ async function exportBackup(request) {
   });
 }
 
-async function serveUpload(name,request=null) {
+async function serveUpload(name,request=null,ctx=null) {
   const safe = path.basename(name);
   if (!safe || safe !== name) return new Response("Not found", { status: 404 });
   const range=String(request?.headers?.get("range")||"");
@@ -1678,7 +1681,9 @@ async function serveUpload(name,request=null) {
   }
   baseHeaders.set("content-length",String(total));
   const response = new Response(media.data, { headers:baseHeaders });
-  await cache.put(cacheKey, response.clone());
+  // Do not block the first reader on a cache write, or fail the image on a cache error.
+  const put=cache.put(cacheKey,response.clone()).catch(()=>{});
+  if(ctx)ctx.waitUntil(put);else await put;
   return response;
 }
 
@@ -2248,24 +2253,54 @@ async function runBackgroundMaintenance(){
   await withLocalState(async()=>{
     let before=await hydrateState({includeBackups:false});
     await ensureAppServer();
+    const input=JSON.parse(before.dbText||"null");
+    if(!Array.isArray(input?.articles))throw new Error("missing-newsroom-state");
+    const hasScheduled=input.articles.some(a=>a?.status==="scheduled"&&a.scheduledAt&&Date.parse(a.scheduledAt)<=Date.now());
+    // Fast path for a monitor-only scan. Compare the exact input at commit
+    // time so a concurrent editor, publication or manual run always wins.
+    const saveScan=async state=>{
+      if(hasScheduled||state!==input||!before.dbText)return false;
+      const next=JSON.stringify(state);
+      let result;
+      try{
+        result=await env.DB.prepare("UPDATE app_state SET value=?,updated_at=datetime('now') WHERE key='db' AND value=?")
+          .bind(next,before.dbText).run();
+      }catch{return false;}
+      if(result.meta?.changes!==1)return false;
+      before={...before,dbText:next};
+      fs.writeFileSync(DB_FILE,next,"utf8");
+      return true;
+    };
+    let changed=false;
     const checkpoint=async()=>{
+      changed=true;
       const saved=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
       before={...before,dbText:JSON.stringify(saved.afterDb)};
     };
-    try{await newsMonitor.tick({recover:true,checkpoint});}catch(err){console.error("news-monitor-tick",String(err?.message||err));}
-    try{await articleTools.schedulerTick();}catch(err){console.error("scheduler-tick",String(err?.message||err));}
+    try{
+      const scan=await newsMonitor.tick({recover:true,checkpoint,input,saveScan});
+      if(scan.scanCommitted)return;
+      changed=changed||(scan.reason!=="not-due"&&scan.reason!=="disabled");
+    }catch(err){
+      changed=true;
+      console.error("news-monitor-tick",String(err?.message||err));
+    }
+    if(!changed&&!hasScheduled&&fs.readFileSync(DB_FILE,"utf8")===before.dbText)return;
+    try{if(hasScheduled)await articleTools.schedulerTick();}catch(err){console.error("scheduler-tick",String(err?.message||err));}
     const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
     if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
   });
   try{await suppressPendingAutomaticPublications();await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
   if(isPrimary()){
-    if(automaticDistributionEnabled()){
+    // Stagger non-urgent work. Keep scheduled publication and delivery on every tick.
+    const slot=Math.floor(Date.now()/60000)%5;
+    if(slot===0&&automaticDistributionEnabled()){
       try{await refreshOpinionSocialWording();}catch(err){console.error("opinion-social-refresh",String(err?.message||err));}
     }
-    try{await migrateLegacyMediaBatch(10);}catch(err){console.error("arvan-migrate-batch",String(err?.message||err));}
-    try{await createWeeklySiteBackup();}catch(err){console.error("site-weekly-backup-tick",String(err?.message||err));}
-    try{await createDailyArvanBackup();}catch(err){console.error("arvan-backup-tick",String(err?.message||err));}
-    try{await renderMissingNewsArt();}catch(err){console.error("editorial-art-tick",String(err?.message||err).slice(0,160));}
+    if(slot===1)try{await migrateLegacyMediaBatch(10);}catch(err){console.error("arvan-migrate-batch",String(err?.message||err));}
+    if(slot===2)try{await createWeeklySiteBackup();}catch(err){console.error("site-weekly-backup-tick",String(err?.message||err));}
+    if(slot===3)try{await createDailyArvanBackup();}catch(err){console.error("arvan-backup-tick",String(err?.message||err));}
+    if(slot===4)try{await renderMissingNewsArt();}catch(err){console.error("editorial-art-tick",String(err?.message||err).slice(0,160));}
   }
 }
 
@@ -2380,7 +2415,7 @@ export default {
     }
 
     if (p.startsWith("/uploads/") && request.method === "GET") {
-      return serveUpload(path.basename(p),request);
+      return serveUpload(path.basename(p),request,ctx);
     }
 
     if ((p.startsWith("/assets/") || p.startsWith("/fonts/") || p.startsWith("/src/assets/") || p === "/hero-mosque.jpg" || p === "/header-mosque-fixed.jpg") && (request.method === "GET" || request.method === "HEAD")) {
@@ -2458,8 +2493,6 @@ export default {
     }
 
     if (isPrimary()) {
-      await ensurePrimaryHousekeeping();
-
       // Serve the React SPA to real browsers, while preserving SSR,
       // canonical metadata, sitemaps and social bot HTML from the Worker.
       const accept=String(request.headers.get('accept')||'');
@@ -2468,13 +2501,16 @@ export default {
       const geminiLocal=/^\/(?:local|region)\/[a-z0-9-]+$/i.test(p);
       const geminiPage=p==='/'||p==='/all-news'||p==='/send-news'||p==='/search'||p==='/about'||p==='/contact'||p==='/editorial-policy'||p==='/follow-up'||p==='/regions'||p==='/categories'||p==='/desks'||p==='/archive'||p==='/submit'||p==='/studio'||p==='/admin/login'||
         p.startsWith('/news/')||p.startsWith('/n/')||geminiCategory||geminiLocal;
-      if(request.method==='GET'&&geminiPage&&accept.includes('text/html')&&!requiresSeoHtml(ua)){
+      const browserPage=request.method==='GET'&&geminiPage&&accept.includes('text/html')&&!requiresSeoHtml(ua);
+      // Only a vetted, versioned public HTML hit can skip the D1 setup check.
+      if(browserPage&&luxeEnabled()){
+        const hit=await serveLuxeCached(request,url,p,ctx);
+        if(hit)return hit;
+      }
+      await ensurePrimaryHousekeeping();
+      if(browserPage){
         // A removed or blocked article must not receive a successful SPA shell.
         // Older short-code aliases are resolved by the existing server route.
-        if(luxeEnabled()){
-          const cachedLuxe=await serveLuxeCached(request,url,p,ctx);
-          if(cachedLuxe)return cachedLuxe;
-        }
         const articleRoute=p.match(/^\/(?:news|n)\/(.+)$/);
         if(articleRoute){
           const snap=await getPublicSnapshot();

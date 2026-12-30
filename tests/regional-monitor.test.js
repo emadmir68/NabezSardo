@@ -67,3 +67,27 @@ test('actual scheduled scans respect concurrency, retry once and preserve paused
   assert.equal((await monitor.tick({recover:true})).reason,'disabled');
   assert.equal(calls,8);
 });
+
+test('monitor-only checkpoint skips full saves and falls back on a concurrent write',async t=>{
+  const db=store.load(),m=monitor.ensure(db);
+  m.settings.enabled=true;
+  m.settings.autoPublish=false;
+  m.monitorRecoveryVersion=1;
+  m.sources=[{id:'one',enabled:true,scope:'local',type:'rss',url:'https://example.org/feed'}];
+  const articles=JSON.stringify(db.articles);
+  t.mock.method(global,'fetch',async()=>new Response('offline',{status:503}));
+  let calls=0;
+  const saveScan=async state=>{
+    assert.equal(JSON.stringify(state.articles),articles);
+    calls++;
+    return calls===1;
+  };
+  assert.equal((await monitor.tick({input:db,saveScan})).scanCommitted,true);
+  m.sources[0].lastCheckedAt=new Date().toISOString();
+  m.sources[0].retryPending=false;
+  assert.equal((await monitor.tick({input:db,saveScan})).reason,'not-due');
+  m.sources[0].lastCheckedAt=null;
+  assert.equal((await monitor.tick({input:db,saveScan})).scanCommitted,false);
+  assert.equal(calls,2);
+  assert.equal(store.load().newsMonitor.lastRunResult.sourceErrors,1);
+});
