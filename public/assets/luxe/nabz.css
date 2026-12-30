@@ -155,6 +155,7 @@ a:hover .nz-lead__title,a:hover .nz-card__title,a:hover .nz-row__title,a:hover .
 .nz-lead__link{display:block}
 .nz-lead--type .nz-lead__panel{position:relative;overflow:hidden;border-radius:6px;min-height:560px;display:flex;align-items:flex-end;isolation:isolate}
 .nz-lead--type .nz-cover{z-index:-1}
+.nz-lead--type .nz-cover__art,.nz-art__hero--designed .nz-cover__art{color:rgba(255,255,255,.46)}
 .nz-lead--type @supports (color:oklch(from red l c h)){
   .nz-cover{--cc:oklch(from var(--c) l c calc(h + var(--hs,0)));
     background:
