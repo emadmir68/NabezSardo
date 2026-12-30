@@ -1,5 +1,5 @@
 {
-  "mode": "dry-run",
+  "mode": "apply",
   "articleId": "5628f665-9d6a-451f-8d30-4b9cffc9a52c",
   "titlePrefix": "هر که نصیحت",
   "snapshotKey": "manual_snapshot:pre-unpublish-5628f665-20261230",
