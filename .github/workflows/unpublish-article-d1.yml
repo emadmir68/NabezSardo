@@ -1,0 +1,106 @@
+name: Unpublish one article (D1, owner-approved one-off)
+
+# Triggered only by editing cloudflare/ops/unpublish-request.json on an ops/unpublish-* branch.
+# mode "dry-run": locate the article, report backup state and its distribution job (read-only).
+# mode "apply": snapshot the db blob inside D1, then a guarded json_set UPDATE sets ONLY that
+# article's status to "draft" (+updatedAt), exactly what the admin editor does to unpublish.
+on:
+  push:
+    branches: ['ops/unpublish-*']
+    paths: ['cloudflare/ops/unpublish-request.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-unpublish-article
+  cancel-in-progress: false
+
+jobs:
+  unpublish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DBNAME: nabzesardo-cloudflare-db
+      W: npx --yes wrangler@4.102.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read request
+        id: req
+        run: |
+          R=cloudflare/ops/unpublish-request.json
+          echo "mode=$(node -p "require('./$R').mode")" >> "$GITHUB_OUTPUT"
+          echo "id=$(node -p "require('./$R').articleId")" >> "$GITHUB_OUTPUT"
+          echo "prefix=$(node -p "require('./$R').titlePrefix")" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(node -p "require('./$R').snapshotKey")" >> "$GITHUB_OUTPUT"
+          cat $R
+      - name: Locate article and report state (read-only)
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          $W d1 execute $DBNAME --remote --json --command "SELECT j.key AS idx, json_extract(j.value,'\$.id') AS id, json_extract(j.value,'\$.title') AS title, json_extract(j.value,'\$.status') AS status FROM app_state, json_each(app_state.value,'\$.articles') AS j WHERE app_state.key='db';" > out/index.json
+          node scripts/unpublish-article-d1.mjs locate out/index.json "${{ steps.req.outputs.id }}" "${{ steps.req.outputs.prefix }}" | tee out/located.json
+          IDX=$(node -p "require('./out/located.json').idx")
+          $W d1 execute $DBNAME --remote --json --command "SELECT json_extract(value,'\$.articles[$IDX]') AS article FROM app_state WHERE key='db';" > out/article-before.json
+          echo "--- backup state"
+          $W d1 execute $DBNAME --remote --json --command "SELECT key,value,updated_at FROM app_state WHERE key IN ('arvan_backup_day','arvan_backup_at','arvan_backup_object','arvan_backup_bytes','arvan_backup_error','site_weekly_backup_week','site_weekly_backup_at','site_weekly_backup_key');" | tee out/backup-state.json
+          echo "--- distribution job"
+          $W d1 execute $DBNAME --remote --json --command "SELECT article_id,status,updated_at,distribution FROM publication_jobs WHERE article_id='${{ steps.req.outputs.id }}';" | tee out/publication-job.json
+          echo "--- db size"
+          $W d1 execute $DBNAME --remote --json --command "SELECT length(value) AS bytes, updated_at FROM app_state WHERE key='db';" | tee out/db-size.json
+      - name: Snapshot current db blob inside D1 (server-side copy, nothing leaves D1)
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -euo pipefail
+          K="${{ steps.req.outputs.snapshot }}"
+          case "$K" in manual_snapshot:*) ;; *) echo "bad snapshot key"; exit 1;; esac
+          $W d1 execute $DBNAME --remote --json --command "INSERT OR IGNORE INTO app_state(key,value,updated_at) SELECT '$K', value, datetime('now') FROM app_state WHERE key='db';"
+          $W d1 execute $DBNAME --remote --json --command "SELECT key,length(value) AS bytes,updated_at,json_valid(value) AS valid FROM app_state WHERE key='$K';" | tee out/snapshot.json
+          node -e "const t=require('fs').readFileSync('out/snapshot.json','utf8');const r=JSON.parse(t.slice(t.search(/^\s*[\[{]/m)))[0].results;if(r.length!==1||!r[0].bytes||r[0].valid!==1){console.error('snapshot missing');process.exit(1)}"
+      - name: Guarded unpublish (status -> draft) with retry
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -euo pipefail
+          ID="${{ steps.req.outputs.id }}"
+          for attempt in 1 2 3 4 5 6; do
+            $W d1 execute $DBNAME --remote --json --command "SELECT j.key AS idx, json_extract(j.value,'\$.id') AS id, json_extract(j.value,'\$.title') AS title, json_extract(j.value,'\$.status') AS status FROM app_state, json_each(app_state.value,'\$.articles') AS j WHERE app_state.key='db';" > out/index.json
+            node scripts/unpublish-article-d1.mjs locate out/index.json "$ID" "${{ steps.req.outputs.prefix }}" > out/located.json
+            cat out/located.json
+            if [ "$(node -p "require('./out/located.json').status")" = "draft" ]; then echo "already draft"; break; fi
+            IDX=$(node -p "require('./out/located.json').idx")
+            SQL=$(node scripts/unpublish-article-d1.mjs sql "$IDX" "$ID" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")
+            echo "$SQL"
+            $W d1 execute $DBNAME --remote --json --command "$SQL" | tee out/apply-$attempt.json
+            CH=$(node -e "const t=require('fs').readFileSync('out/apply-$attempt.json','utf8');const r=JSON.parse(t.slice(t.search(/^\s*[\[{]/m)));console.log(r[0]?.meta?.changes??0)")
+            echo "changes=$CH"
+            if [ "$CH" = "1" ]; then break; fi
+            sleep 3
+          done
+      - name: Verify after state
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -euo pipefail
+          $W d1 execute $DBNAME --remote --json --command "SELECT j.key AS idx, json_extract(j.value,'\$.id') AS id, json_extract(j.value,'\$.title') AS title, json_extract(j.value,'\$.status') AS status FROM app_state, json_each(app_state.value,'\$.articles') AS j WHERE app_state.key='db';" > out/index-after.json
+          node scripts/unpublish-article-d1.mjs locate out/index-after.json "${{ steps.req.outputs.id }}" "${{ steps.req.outputs.prefix }}" | tee out/located-after.json
+          test "$(node -p "require('./out/located-after.json').status")" = "draft"
+          node -e "const f=s=>{const t=require('fs').readFileSync(s,'utf8');return JSON.parse(t.slice(t.search(/^\s*[\[{]/m)))[0].results};const a=f('out/index.json'),b=f('out/index-after.json');const byId=r=>new Map(r.map(x=>[x.id,x.status]));const A=byId(a),B=byId(b);let diff=[];for(const [k,v] of A)if(B.has(k)&&B.get(k)!==v)diff.push([k,v,B.get(k)]);console.log('status changes vs pre-apply index:',JSON.stringify(diff));"
+          $W d1 execute $DBNAME --remote --json --command "SELECT article_id,status,updated_at FROM publication_jobs WHERE article_id='${{ steps.req.outputs.id }}';" | tee out/publication-job-after.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unpublish-${{ steps.req.outputs.mode }}
+          path: |
+            out/located.json
+            out/located-after.json
+            out/article-before.json
+            out/backup-state.json
+            out/publication-job.json
+            out/publication-job-after.json
+            out/db-size.json
+            out/snapshot.json
+            out/apply-*.json
+          if-no-files-found: ignore
