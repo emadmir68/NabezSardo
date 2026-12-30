@@ -1,7 +1,7 @@
-name: Incident 1102 diagnose (read-only)
+name: Monitor runtime check (read-only)
 on:
   push:
-    branches: ['ops/incident-1102-*']
+    branches: ['ops/incident-1102-monitor-20261230']
     paths: ['cloudflare/ops/incident-1102-diagnose.txt']
 permissions:
   contents: read
@@ -16,25 +16,24 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: account plan (read-only)
+      - name: Check cron and queue only
         run: |
-          for u in "workers/account-settings" "subscriptions" "workers/scripts/nabzesardo-cloudflare/settings"; do echo "== $u"; curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/$u" | head -c 2500; echo; done
-      - name: app_state row sizes (no values)
-        run: $W d1 execute nabzesardo-cloudflare-db --remote --json --command "SELECT key,length(value) AS bytes,updated_at FROM app_state WHERE length(value)>20000 ORDER BY bytes DESC;"
-      - name: tail worker while probing
-        run: |
-          set +e
-          ( timeout 75 $W tail nabzesardo-cloudflare --format json > tail.jsonl 2> tail.err ) &
-          sleep 20
-          for i in 1 2 3 4 5 6; do for p in /api/gemini/config /robots.txt /all-news /sitemap.xml /; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'accept: text/html' "https://nabzesardo.ir$p?diag=$i$RANDOM"; done; sleep 4; done
-          wait
-          echo "--- tail stderr"; tail -20 tail.err
-          echo "--- outcomes"; node -e '
-            const fs=require("fs");const t=fs.readFileSync("tail.jsonl","utf8");
+          set -eu
+          timeout 95 $W tail nabzesardo-cloudflare --format json > tail.jsonl 2> tail.err || test $? = 124
+          node <<'NODE'
+            const t=require("fs").readFileSync("tail.jsonl","utf8");
             const objs=[];let depth=0,buf="",inStr=false,esc=false;
             for(const ch of t){ if(depth===0&&ch!=="{")continue; buf+=ch;
               if(inStr){ if(esc)esc=false; else if(ch==="\\")esc=true; else if(ch==="\"")inStr=false; continue;}
               if(ch==="\"")inStr=true; else if(ch==="{")depth++; else if(ch==="}"){depth--; if(depth===0){try{objs.push(JSON.parse(buf))}catch{}buf="";}}}
-            for(const o of objs){const u=o.event?.request?.url||(o.event?.cron?"cron "+o.event.cron:(o.event?.queue?"queue":"?"));
-              console.log(o.outcome, o.cpuTime??"", o.wallTime??"", u, JSON.stringify((o.exceptions||[]).map(e=>e.message)).slice(0,300), JSON.stringify((o.logs||[]).map(l=>l.message)).slice(0,600));}
-            console.log("events:",objs.length);'
+            
+            let count=0;
+            for(const o of objs){
+              if(!o.event?.cron&&!o.event?.queue)continue;
+              count++;
+              const messages=JSON.stringify([o.exceptions,o.logs]);
+              const flags=messages.match(/too many subrequests|cpu time|too many requests|memory limit|background-queue|news-monitor-tick|scheduler-tick|d1_error|sqlite_toobig|too big|too large|rate limit|queue is full|timeout|network connection lost|cannot read properties|is not defined|is not a function|invalid state|out of memory|exceeded|limit exceeded|internal error|storage limit|quota|failed to fetch|canceled|connection closed/gi);
+              console.log(o.event.cron?"cron":"queue",o.outcome,o.cpuTime,o.wallTime,flags);
+            }
+            console.log("background events",count);
+          NODE
