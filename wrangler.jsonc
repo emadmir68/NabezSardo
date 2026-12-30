@@ -18,7 +18,7 @@
     "CUTOVER_MODE": "cloudflare-only",
     "AUTO_DISTRIBUTION_ENABLED": "1",
     "CLOUDFLARE_ASSET_VERSION": "20260928-home-design-v1",
-    "PUBLIC_PRESENTATION": "luxe",
+    "PUBLIC_PRESENTATION": "gemini",
     "ARVAN_ENDPOINT": "https://s3.ir-thr-at1.arvanstorage.ir",
     "ARVAN_BUCKET": "nabzesardo",
     "ARVAN_REGION": "ir-thr-at1"
