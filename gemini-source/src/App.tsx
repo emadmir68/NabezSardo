@@ -263,7 +263,8 @@ export default function App() {
     setToast({ id, text, tone });
     window.setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
-    }, 3400);
+    // Failure messages carry recovery steps (e.g. sign in again); keep them readable.
+    }, tone === 'warning' ? Math.min(15000, Math.max(6000, text.length * 70)) : 3400);
   }, []);
 
   // Public feed must not overwrite the authenticated newsroom snapshot.

@@ -222,14 +222,34 @@
   /* -------------------------------------------------------------
      8. Admin Helper Tools, Image Uploads, and Rich Editor
      ------------------------------------------------------------- */
-  $$('[data-admin-filter]').forEach(input=>{
-    input.addEventListener('input',()=>{
+  // News list: text search + status filter, kept in the URL so the view survives reloads.
+  (()=>{
+    const input=document.querySelector('[data-admin-filter]');
+    const status=document.querySelector('[data-admin-status]');
+    const count=document.querySelector('[data-admin-count]');
+    if(!input)return;
+    const params=new URLSearchParams(location.search);
+    if(params.get('q'))input.value=params.get('q');
+    if(status&&params.get('status'))status.value=params.get('status');
+    const apply=()=>{
       const q=input.value.trim().toLocaleLowerCase();
+      const st=status?status.value:'';
+      let n=0;
       $$('[data-admin-list] .rb-admin-list-row').forEach(row=>{
-        row.hidden=!row.textContent.toLocaleLowerCase().includes(q);
+        const ok=row.textContent.toLocaleLowerCase().includes(q)&&(!st||row.dataset.status===st);
+        row.hidden=!ok;if(ok)n++;
       });
-    });
-  });
+      if(count)count.textContent=n.toLocaleString('fa-IR')+' خبر';
+      const next=new URLSearchParams(location.search);
+      if(q)next.set('q',input.value.trim());else next.delete('q');
+      if(st)next.set('status',st);else next.delete('status');
+      const qs=next.toString();
+      history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);
+    };
+    input.addEventListener('input',apply);
+    if(status)status.addEventListener('change',apply);
+    if(input.value||(status&&status.value))apply();
+  })();
 
   $$('form[data-confirm]').forEach(form=>{
     form.addEventListener('submit',event=>{
