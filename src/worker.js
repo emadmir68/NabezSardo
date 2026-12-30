@@ -441,7 +441,7 @@ async function trafficSnapshotFast(){
   };
 }
 
-const PUBLIC_DB_CACHE_TTL_MS=15000;
+const PUBLIC_DB_CACHE_TTL_MS=60000;
 let publicDbCache={at:0,db:null,publishedList:null,articleByKey:null,summaryJson:null,fullJson:null,followupsJson:null,configJson:null};
 function resetPublicDbCache(){
   publicDbCache={at:0,db:null,publishedList:null,articleByKey:null,summaryJson:null,fullJson:null,followupsJson:null,configJson:null};
@@ -775,7 +775,7 @@ function luxeArticles(snap){
 /* Vision Glass pages render the full article list per request (~100-400 ms CPU).
    Uncached, steady browser traffic burns the Worker CPU allowance (error 1102).
    Edge-cache the rendered HTML per colo for a short TTL; analytics still record via waitUntil. */
-const LUXE_HTML_CACHE_TTL_MS=60000;
+const LUXE_HTML_CACHE_TTL_MS=300000;
 function luxeCacheKey(url){
   const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-luxe1");
   const q=new URLSearchParams(url.searchParams);q.delete("__cv");q.sort();
@@ -796,7 +796,7 @@ async function luxeCachePut(url,html,status,articleId){
   try{
     await caches.default.put(luxeCacheKey(url),new Response(html,{status,headers:{
       "content-type":"text/html; charset=utf-8",
-      "cache-control":"public, max-age=60",
+      "cache-control":"public, max-age=300",
       "x-nabzesardo-luxe-cache-age":String(Date.now()),
       "x-nabzesardo-luxe-article":String(articleId||"")
     }}));
@@ -819,7 +819,7 @@ async function serveLuxeCached(request,url,p,ctx){
   }});
 }
 async function handleLuxePublic(request,url,p,ctx){
-  if(url.searchParams.has("studio")||p==="/studio")return null;
+  if(url.searchParams.has("studio")||p==="/studio"||p==="/admin/login")return null;
   const snap=await getPublicSnapshot();
   const articles=luxeArticles(snap);
   let article=null,articleId="";
