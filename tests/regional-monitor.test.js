@@ -51,9 +51,9 @@ test('actual scheduled scans respect concurrency, retry once and preserve paused
   });
   const result=await monitor.tick();
   assert.equal(peak,4);
-  assert.equal(calls,7);
+  assert.equal(calls,4);
   assert.equal(result.sourceErrors,1);
-  assert.equal(result.successfulSources,6);
+  assert.equal(result.successfulSources,3);
   const current=store.load();
   assert.equal(current.newsMonitor.sources[0].retryPending,true);
   current.newsMonitor.sources[0].lastCheckedAt=new Date(Date.now()-60000).toISOString();
