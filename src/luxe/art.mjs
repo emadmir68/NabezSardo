@@ -1,4 +1,4 @@
-// Nabz Sardo 2027 artwork: the pulse mark and the motifs of the designed typographic covers.
+// Nabz Sardo "Vision Glass 2027" artwork: the glass pulse mark, the masthead heartbeat and the motifs of the designed glass covers.
 // Motifs are abstract line drawings (Persian geometry, contour lines, rain, arches…) drawn in white
 // over the desk's colour field. Emitted once per page as <symbol>s and referenced with <use>.
 
@@ -31,8 +31,11 @@ export const MOTIF_SPRITE = `<svg class="nz-sprite" aria-hidden="true" focusable
 <symbol id="nz-quote" viewBox="0 0 600 400"><g ${S} stroke-width="1.2"><path d="M520 70 c-40 6-62 34-62 74 v58 h62 v-62 h-34 c2-22 14-36 34-40z M424 70 c-40 6-62 34-62 74 v58 h62 v-62 h-34 c2-22 14-36 34-40z" opacity=".55"/></g></symbol>
 </svg>`;
 
-// The pulse mark: a rounded tile in the brand red with one heartbeat line.
 // Motifs a story's cover may use: the desk's own first, then the shared family (so a row of one desk never repeats).
 export const MOTIFS = ['girih', 'contour', 'ripple', 'rain', 'arch', 'star', 'track', 'palm', 'pulse'];
 
-export const LOGO_MARK = `<svg class="nz-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="11" fill="var(--brand)"/><path d="M7 21.5 H14 L16.6 14.5 L21.2 27.5 L24 18 L25.8 21.5 H33" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// The pulse mark: a glass gem (ocean → violet → rose) with a specular top edge and one white heartbeat line.
+export const LOGO_MARK = `<svg class="nz-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="nzm-g" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22c6e0"/><stop offset=".5" stop-color="#3f5ee8"/><stop offset="1" stop-color="#c447a0"/></linearGradient><linearGradient id="nzm-s" x1="24" y1="2" x2="24" y2="26" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="14" fill="url(#nzm-g)"/><path d="M4 18 C4 8 10 3 22 3 H26 C38 3 44 8 44 18 C34 13 14 13 4 18Z" fill="url(#nzm-s)"/><rect x="2.5" y="2.5" width="43" height="43" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".45"/><path d="M9 25.5 H16.5 L19.4 17.5 L24.6 32 L27.8 21.5 L29.8 25.5 H39" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// The masthead heartbeat: a long luminous line that beats once under the wordmark (drawn in CSS).
+export const PULSE_LINE = `<svg class="nz-beat" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs><linearGradient id="nzb-g" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7ee7ff" stop-opacity="0"/><stop offset=".22" stop-color="#7ee7ff"/><stop offset=".5" stop-color="#ffffff"/><stop offset=".78" stop-color="#ff9fd0"/><stop offset="1" stop-color="#ff9fd0" stop-opacity="0"/></linearGradient></defs><path class="nz-beat__base" d="M0 46 H520 L548 46 L566 14 L590 72 L612 30 L628 52 L642 46 H1200"/><path class="nz-beat__glow" d="M0 46 H520 L548 46 L566 14 L590 72 L612 30 L628 52 L642 46 H1200"/><path class="nz-beat__line" d="M0 46 H520 L548 46 L566 14 L590 72 L612 30 L628 52 L642 46 H1200"/></svg>`;

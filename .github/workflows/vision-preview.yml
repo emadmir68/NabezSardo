@@ -1,10 +1,10 @@
-name: Masterpiece 2027 — isolated preview
+name: Vision Glass 2027 — isolated preview
 
-# Deploys the Masterpiece 2027 redesign as its own read-only Worker on workers.dev (the Luxe preview stays as it is). It never touches the
+# Deploys the Vision Glass 2027 redesign as its own read-only Worker on workers.dev (the Luxe and Masterpiece previews stay as they are). It never touches the
 # production Worker, routes, D1, queues, cron, AI or Arvan storage.
 on:
   push:
-    branches: [redesign/masterpiece-2027]
+    branches: [redesign/vision-glass-2027]
     paths-ignore:
       - 'cloudflare/headline-cleanup/**'
       - '.github/workflows/headline-cleanup-d1.yml'
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nabzesardo-masterpiece-preview
+  group: nabzesardo-vision-preview
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WORKER_NAME: nabzesardo-masterpiece-preview
+      WORKER_NAME: nabzesardo-vision-preview
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,7 +42,7 @@ jobs:
           echo "PREVIEW_URL=https://$WORKER_NAME.$SUB.workers.dev" >> "$GITHUB_ENV"
       - name: Write isolated Wrangler config
         run: |
-          cat > wrangler.masterpiece-preview.jsonc <<EOF
+          cat > wrangler.vision-preview.jsonc <<EOF
           {
             "name": "$WORKER_NAME",
             "main": "src/luxe/preview-worker.mjs",
@@ -53,9 +53,9 @@ jobs:
             "vars": { "LUXE_ASSET_VERSION": "${GITHUB_SHA}", "PREVIEW_NAME": "$WORKER_NAME" }
           }
           EOF
-          cat wrangler.masterpiece-preview.jsonc
+          cat wrangler.vision-preview.jsonc
       - name: Deploy preview Worker
-        run: npx wrangler deploy --config wrangler.masterpiece-preview.jsonc
+        run: npx wrangler deploy --config wrangler.vision-preview.jsonc
       - name: Smoke test preview
         run: |
           set -euo pipefail
@@ -65,7 +65,7 @@ jobs:
           for p in / /all-news /category/incidents /local/jiroft "/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA" /about; do
             code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$p")
             echo "$p -> $code"; test "$code" = 200
-            grep -q 'nz-masthead' /tmp/page.html
+            grep -q 'nz-masthead' /tmp/page.html && grep -q 'nz-scene' /tmp/page.html
           done
           curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/" -o /tmp/home.html
           grep -q 'noindex,nofollow' /tmp/home.html
@@ -75,7 +75,7 @@ jobs:
           grep -q 'data-article-root' /tmp/article.html
           curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/nabz.css?v=$GITHUB_SHA" | grep -i 'content-type: text/css'
           curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/fonts/vazirmatn-var.woff2" >/dev/null
-          echo "### Masterpiece preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Vision Glass preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Screenshots (desktop + mobile)
         run: |
           set -euo pipefail
@@ -110,5 +110,5 @@ jobs:
           node shots.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: masterpiece-preview-screenshots
+          name: vision-preview-screenshots
           path: shots/

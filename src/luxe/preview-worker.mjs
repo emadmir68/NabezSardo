@@ -1,4 +1,4 @@
-// Isolated, read-only design preview of the public site (Masterpiece 2027 on its branch).
+// Isolated, read-only design preview of the public site (Vision Glass 2027 on its branch).
 // It reads only the public, already-vetted production news API and serves the new templates.
 // No D1, queues, cron, AI, Arvan or admin access is bound to this Worker.
 import { renderLuxe, notFoundLuxe } from './render.mjs';

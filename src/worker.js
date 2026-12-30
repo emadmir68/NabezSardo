@@ -765,7 +765,7 @@ async function handleFastPublic(request,url,pathname,ctx){
 }
 
 
-// Luxe Glass 2026: server-rendered public pages for browsers (replaces the client-side SPA shell
+// Vision Glass 2027 (src/luxe): server-rendered public pages for browsers (replaces the client-side SPA shell
 // for reader pages). Set PUBLIC_PRESENTATION="gemini" to roll back to the React shell instantly.
 function luxeEnabled(){return String(env.PUBLIC_PRESENTATION||"luxe")!=="gemini";}
 function luxeArticles(snap){
@@ -793,7 +793,7 @@ async function handleLuxePublic(request,url,p,ctx){
     ...securityHeaders(),
     "content-type":"text/html; charset=utf-8",
     "cache-control":"no-store",
-    "x-nabzesardo-presentation":"masterpiece-2027"
+    "x-nabzesardo-presentation":"vision-glass-2027"
   }});
 }
 

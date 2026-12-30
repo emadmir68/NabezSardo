@@ -1,4 +1,4 @@
-/* Nabz Sardo 2027 — interactions. Progressive enhancement only: every page works without this file. */
+/* Nabz Sardo "Vision Glass 2027" — interactions. Progressive enhancement only: every page works without this file. */
 (() => {
   'use strict';
   const d = document;
@@ -10,6 +10,46 @@
   const mast = d.querySelector('[data-header]');
   if (nav && mast && 'IntersectionObserver' in window) {
     new IntersectionObserver(([en]) => nav.classList.toggle('is-stuck', !en.isIntersecting), { threshold: 0 }).observe(mast);
+  }
+
+
+  /* Spatial depth: cards tilt gently toward the pointer and catch the light (desktop, fine pointer only). */
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  if (fine.matches && !reduce.matches) {
+    d.querySelectorAll('[data-tilt]').forEach(el => {
+      let raf = 0;
+      el.addEventListener('pointermove', e => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          const r = el.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+          el.style.setProperty('--ry', ((x - 0.5) * 6).toFixed(2) + 'deg');
+          el.style.setProperty('--rx', ((0.5 - y) * 5).toFixed(2) + 'deg');
+          el.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
+          el.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+        });
+      });
+      el.addEventListener('pointerleave', () => { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); });
+    });
+  }
+
+  /* The living background rests while the reader scrolls (keeps scrolling smooth over glass), and resumes after. */
+  if (!reduce.matches) {
+    let idle = 0;
+    addEventListener('scroll', () => {
+      d.documentElement.style.setProperty('--scene', 'paused');
+      clearTimeout(idle);
+      idle = setTimeout(() => d.documentElement.style.setProperty('--scene', 'running'), 220);
+    }, { passive: true });
+    d.addEventListener('visibilitychange', () => d.documentElement.style.setProperty('--scene', d.hidden ? 'paused' : 'running'));
+  }
+
+  /* Keep the current section visible in the scrolling navigation (phones). */
+  const current = d.querySelector('.nz-nav__track a[aria-current="page"]');
+  if (current && current.parentNode.scrollWidth > current.parentNode.clientWidth) {
+    const t = current.parentNode, r = current.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    t.scrollLeft += (r.left + r.width / 2) - (tr.left + tr.width / 2);
   }
 
   /* Reading progress on articles */
@@ -39,9 +79,9 @@
   const judge = img => {
     if (!img.naturalWidth) return fallback(img);
     const min = Number(img.dataset.min || 0);
-    // Upscaling a small upload past its slot width looks soft; the designed cover is better.
+    // A tiny upload stretched far past its slot looks broken; the designed cover is better (moderate upscaling is fine: real photos win).
     const slot = img.parentNode ? img.parentNode.clientWidth : 0;
-    if ((min && img.naturalWidth < min * 0.6) || (slot && img.naturalWidth < slot * 0.9)) return fallback(img);
+    if ((min && img.naturalWidth < min * 0.6) || (slot && img.naturalWidth < slot * 0.55)) return fallback(img);
     if (pctx) {
       try {
         pctx.clearRect(0, 0, 8, 8); pctx.drawImage(img, 0, 0, 8, 8);

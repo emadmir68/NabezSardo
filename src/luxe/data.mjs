@@ -1,19 +1,19 @@
-// Nabz Sardo "Luxe Glass 2026" presentation — shared data helpers.
+// Nabz Sardo "Vision Glass 2027" presentation — shared data helpers.
 // Pure functions: no bindings, no I/O. Used by the production Worker and the isolated preview.
 
-// Each desk has one deliberate editorial colour (deep enough for white text, WCAG AA) and a motif
-// for its designed typographic cover. The palette is the site's colour; photos stay untouched.
+// Each desk has a deep ink colour (`color`, WCAG AA as text on the light glass) and a three-stop vivid
+// palette (`g`) for its glass covers, glows and chips. Photos are never tinted.
 export const CATEGORIES = [
-  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', motif: 'contour', color: '#0f6b63', hue: 174 },
-  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'ripple', color: '#b42318', hue: 4 },
-  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'rain', color: '#0b5f8f', hue: 202 },
-  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'girih', color: '#34489a', hue: 228 },
-  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'arch', color: '#6a2c68', hue: 302 },
-  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'star', color: '#9a4f0c', hue: 28 },
-  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'track', color: '#2c7239', hue: 132 },
-  { id: 'agriculture', slug: 'agriculture', name: 'کشاورزی', motif: 'palm', color: '#5f6b12', hue: 68 },
-  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', color: '#1d2a45', hue: 222 },
-  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', color: '#a8401c', hue: 16 }
+  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', motif: 'contour', color: '#0b6e6e', g: ['#0e9f9a', '#38d6c4', '#2a5fe0'] },
+  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'ripple', color: '#b3261e', g: ['#d6363a', '#ff9353', '#7d1f63'] },
+  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'rain', color: '#0b5ea8', g: ['#1f6fe0', '#2fc6e0', '#6a4ff0'] },
+  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'girih', color: '#3446a8', g: ['#3d5ce0', '#9a63f2', '#22b4d0'] },
+  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'arch', color: '#6b2fa8', g: ['#6d3ae6', '#d0458a', '#2f2c8f'] },
+  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'star', color: '#a14a0d', g: ['#ee8a2a', '#e65a82', '#8a3fd6'] },
+  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'track', color: '#14733f', g: ['#14a868', '#2cd3b0', '#1f6fe0'] },
+  { id: 'agriculture', slug: 'agriculture', name: 'کشاورزی', motif: 'palm', color: '#4d6b0a', g: ['#6fb51c', '#f0b52e', '#178a5a'] },
+  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', color: '#3a35b8', g: ['#4f46e5', '#14b8d6', '#a855f7'] },
+  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', color: '#a8401c', g: ['#ea6a1c', '#f0457a', '#7a2c8f'] }
 ];
 export const CATEGORY_BY_ID = new Map(CATEGORIES.map(c => [c.id, c]));
 export const CATEGORY_BY_SLUG = new Map(CATEGORIES.map(c => [c.slug, c]));
@@ -21,11 +21,11 @@ export const CATEGORY_BY_SLUG = new Map(CATEGORIES.map(c => [c.slug, c]));
 const LEGACY_SLUGS = { 'city-village': 'social', kerman: 'social', tourism: 'culture', video: 'culture' };
 
 export const REGIONS = [
-  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه' },
-  { id: 'jiroft', slug: 'jiroft', name: 'جیرفت' },
-  { id: 'anbarabad', slug: 'anbarabad', name: 'عنبرآباد' },
-  { id: 'kahnuj', slug: 'kahnuj', name: 'کهنوج' },
-  { id: 'south-kerman', slug: 'south-kerman', name: 'جنوب کرمان' }
+  { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', g: ['#0e9f9a', '#38d6c4', '#2a5fe0'] },
+  { id: 'jiroft', slug: 'jiroft', name: 'جیرفت', g: ['#1f6fe0', '#7a5cf0', '#2fc6e0'] },
+  { id: 'anbarabad', slug: 'anbarabad', name: 'عنبرآباد', g: ['#ee8a2a', '#e65a82', '#6d3ae6'] },
+  { id: 'kahnuj', slug: 'kahnuj', name: 'کهنوج', g: ['#d0458a', '#6d3ae6', '#f0a03a'] },
+  { id: 'south-kerman', slug: 'south-kerman', name: 'جنوب کرمان', g: ['#14a868', '#1f8fe0', '#7a5cf0'] }
 ];
 export const REGION_BY_SLUG = new Map(REGIONS.map(r => [r.slug, r]));
 export const REGION_BY_ID = new Map(REGIONS.map(r => [r.id, r]));
@@ -105,15 +105,6 @@ export function photoOf(a) {
   if (isRealImage(a.coverImage)) return a.coverImage;
   const g = (Array.isArray(a.gallery) ? a.gallery : []).map(x => (typeof x === 'string' ? x : x?.url || x?.src || '')).find(isRealImage);
   return g || '';
-}
-
-// Picks the strongest visual: real photo → gallery photo → labelled AI illustration → designed cover.
-export function visualOf(a) {
-  if (isRealImage(a.coverImage)) return { kind: 'photo', src: a.coverImage };
-  const g = (Array.isArray(a.gallery) ? a.gallery : []).map(x => (typeof x === 'string' ? x : x?.url || x?.src || '')).find(isRealImage);
-  if (g) return { kind: 'photo', src: g };
-  if (a.illustrationUrl && !/\.svg(?:\?|$)/i.test(a.illustrationUrl)) return { kind: 'illustration', src: a.illustrationUrl };
-  return { kind: 'designed', src: '' };
 }
 
 export function hashOf(s) {
