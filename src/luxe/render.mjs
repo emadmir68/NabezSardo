@@ -187,12 +187,12 @@ function footer(ctx) {
 </div></div></footer>`;
 }
 
-function page(ctx, { title, description = '', canonical = '/', active = '', body, og = {}, schema = null, bodyClass = '', scripts = '', isHome = false, ticker: withTicker = true, ambient = '' }) {
+function page(ctx, { title, description = '', canonical = '/', active = '', body, og = {}, schema = null, bodyClass = '', scripts = '', isHome = false, ticker: withTicker = true, ambient = '', robots: robotsOverride = '' }) {
   const fullTitle = title ? `${title} | نبض ساردو` : 'نبض ساردو | اخبار ساردوئیه و جنوب کرمان';
   const desc = clip(description || 'نبض ساردو؛ تازه‌ترین اخبار ساردوئیه، جیرفت، عنبرآباد، کهنوج و جنوب کرمان.', 200);
   const canon = SITE + canonical;
   const image = og.image ? (og.image.startsWith('http') ? og.image : SITE + og.image) : SITE + '/assets/luxe/og-default.jpg';
-  const robots = ctx.preview ? 'noindex,nofollow,noarchive' : 'index,follow,max-image-preview:large';
+  const robots = ctx.preview ? 'noindex,nofollow,noarchive' : robotsOverride || 'index,follow,max-image-preview:large';
   ctx.withTicker = withTicker;
   return `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -425,7 +425,7 @@ function articlePage(ctx, a) {
   // The page's light comes from the story: its photo, blurred and saturated, or its desk colours.
   const ambient = src ? `<div class="nz-ambient" style="background-image:${cssUrl(src)}" aria-hidden="true"></div>` : `<div class="nz-ambient nz-ambient--desk" style="${gvars(c.g)}" aria-hidden="true"></div>`;
   const body = `<div class="nz-progress" data-progress aria-hidden="true"><i></i></div>
-<article class="nz-art" style="${deskVars(c)}" data-article-root data-article-title="${esc(title)}" data-article-url="${esc(url)}" data-article-canonical="${esc(SITE + url)}" data-article-image="${esc(src || illus)}" data-article-image-kind="${src ? 'photo' : illus ? 'illustration' : 'none'}" data-article-video="${esc(a.videoUrl || '')}" data-article-video-type="${esc(a.videoType || 'video/mp4')}" data-article-category-id="${esc(c.slug)}" data-article-lead="${esc(clip(deck || paragraphs[0] || '', 190))}">
+<article class="nz-art" style="${deskVars(c)}" data-article-root data-article-title="${esc(title)}" data-article-url="${esc(url)}" data-article-canonical="${esc(SITE + url)}" data-article-image="${esc(src || illus)}" data-article-image-kind="${src ? 'photo' : illus ? 'illustration' : 'none'}" data-article-video="${esc(a.videoUrl || '')}" data-article-video-type="${esc(a.videoType || 'video/mp4')}" data-article-category-id="${esc(c.slug)}" data-article-place="${esc(place)}" data-article-lead="${esc(clip(deck || paragraphs[0] || '', 190))}">
 <div class="nz-wrap nz-art__grid">
 <div class="nz-art__main">
 <header class="nz-art__head nz-glass">
@@ -473,6 +473,135 @@ function simplePage(ctx, kind) {
   return page(ctx, { title: p.title, canonical: '/' + kind, body, ticker: false });
 }
 
+
+/* ---------- reader forms: contact and citizen news ---------- */
+// Both forms keep the live contract of the earlier pages: the same fields, limits, Persian messages and
+// endpoints. With JavaScript (forms.js) they post JSON to /api/gemini/contact and /api/gemini/citizen,
+// with the Turnstile check when the site has a key; without it they post natively to /contact and
+// /send-news (same honeypot, rate limits and server validation).
+const CONTACT_DEFAULTS = { email: 'info@nabzesardo.ir', phone: '034-43210000', address: 'استان کرمان، بخش ساردوئیه و دفتر منطقه‌ای جیرفت' };
+// Desk choices offered to citizen reporters (the newsroom's category ids, as before).
+const CITIZEN_DESKS = [
+  ['sarduiyeh', 'ساردوئیه'], ['agriculture', 'کشاورزی و اقتصاد'], ['social', 'اجتماعی و شهر'], ['politics', 'سیاسی و ملی'],
+  ['culture', 'فرهنگ و میراث'], ['weather', 'هواشناسی و اقلیم'], ['incidents', 'حوادث و راه‌ها'], ['sports', 'ورزش'],
+  ['opinion', 'یادداشت و تحلیل'], ['short-news', 'خبرهای کوتاه']
+];
+const ICON = {
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 3.5h2.6l1.4 4.1-2 1.4a12 12 0 0 0 6.4 6.4l1.4-2 4.1 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  ban: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>',
+  image: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.6L16 9.6"/></svg>',
+  send: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4L10 14M20 4l-6 16-4-6-6-4z"/></svg>'
+};
+const honeypot = '<div class="nz-hp" aria-hidden="true"><label>وب‌سایت<input name="website" tabindex="-1" autocomplete="off"></label></div>';
+
+function formField(id, label, control, { hint = '', wide = false } = {}) {
+  return `<div class="nz-field${wide ? ' nz-field--wide' : ''}"><label for="${id}">${label}</label>${control}${hint ? `<small class="nz-field__hint">${hint}</small>` : ''}</div>`;
+}
+
+function contactPage(ctx, params) {
+  const cfg = ctx.config || {};
+  const email = String(cfg.contactEmail || CONTACT_DEFAULTS.email);
+  const phone = String(cfg.editorialPhone || CONTACT_DEFAULTS.phone);
+  const address = fa(cfg.newsroomAddress) || String(cfg.newsroomAddressFa || '') || CONTACT_DEFAULTS.address;
+  const ok = params.ok === '1';
+  const subject = String(params.subject || '').slice(0, 180);
+  const article = String(params.article || '').slice(0, 320);
+  const message = article ? `لینک خبر: ${article.startsWith('http') ? article : SITE + (article.startsWith('/') ? '' : '/') + article}\n\nشرح خطا یا اصلاحیه موردنظر:\n` : '';
+  const channels = `<aside class="nz-glass nz-channels" aria-labelledby="nz-ch-h"><h2 id="nz-ch-h">راه‌های ارتباطی تحریریه</h2><ul>
+<li><span class="nz-channels__ic" aria-hidden="true">${ICON.mail}</span><span><small>پست الکترونیک تحریریه</small><a href="mailto:${esc(email)}" dir="ltr">${esc(email)}</a></span></li>
+<li><span class="nz-channels__ic" aria-hidden="true">${ICON.phone}</span><span><small>خط مستقیم سردبیری</small><a href="tel:${esc(phone.replace(/[^+\d]/g, ''))}" dir="ltr">${esc(faDigits(phone))}</a></span></li>
+${address ? `<li><span class="nz-channels__ic" aria-hidden="true">${ICON.pin}</span><span><small>دفتر منطقه‌ای</small><b>${esc(address)}</b></span></li>` : ''}
+</ul><p class="nz-channels__note">توجه: نبض ساردو درخواست انتشار آگهی تجاری، رپورتاژ تبلیغاتی و اطلاعیه ترحیم نمی‌پذیرد.</p></aside>`;
+  const success = `<div class="nz-done" data-form-done${ok ? '' : ' hidden'} role="status" tabindex="-1"><span class="nz-done__ic" aria-hidden="true">${ICON.check}</span><h2>پیام شما به دست تحریریه رسید</h2><p>دبیران بخش مربوطه پیام شما را بررسی و در صورت نیاز پاسخ خواهند داد.</p><a class="nz-btn nz-btn--ink" href="/contact" data-form-again>ارسال پیام دیگر</a></div>`;
+  const form = `<form class="nz-form" method="post" action="/contact" data-nz-form="contact"${ok ? ' hidden' : ''}>
+<h2 class="nz-form__title">ارسال پیام به سردبیری</h2>
+<div class="nz-alert nz-alert--error" data-form-error role="alert" hidden></div>
+${honeypot}
+<div class="nz-form__grid">
+${formField('nz-c-name', 'نام و نام خانوادگی <i aria-hidden="true">*</i>', '<input id="nz-c-name" name="name" type="text" maxlength="120" autocomplete="name" required>')}
+${formField('nz-c-contact', 'ایمیل یا شماره تماس', '<input id="nz-c-contact" name="contact" type="text" maxlength="160" autocomplete="email" dir="auto">')}
+${formField('nz-c-subject', 'موضوع پیام', `<input id="nz-c-subject" name="subject" type="text" maxlength="180" value="${esc(subject)}">`, { wide: true })}
+${formField('nz-c-message', 'متن پیام <i aria-hidden="true">*</i>', `<textarea id="nz-c-message" name="message" rows="6" maxlength="5000" required>${esc(message)}</textarea>`, { wide: true })}
+</div>
+<div class="nz-form__foot"><button class="nz-btn nz-btn--glow nz-form__submit" type="submit" data-busy="در حال ارسال...">${ICON.send}<span>ارسال پیام به تحریریه</span></button><p class="nz-form__fine">پیام شما مستقیماً در سامانه تحریریه ثبت می‌شود.</p></div>
+</form>`;
+  const body = `${pageHead({ title: 'تماس با پایگاه خبری نبض ساردو', eyebrow: 'ارتباط مستقیم با تحریریه', intro: 'پیشنهادها، اصلاحیه‌های خبری، درخواست همکاری تحریریه و ارتباط با سردبیری را از طریق فرم زیر یا نشانی‌های رسمی ارسال کنید.', g: ['#22b4d0', '#3d5ce0', '#c447a0'], crumbs: [['', 'تماس با تحریریه']] })}
+<div class="nz-wrap nz-formpage">${channels}<section class="nz-glass nz-glass--read nz-formcard" aria-label="فرم تماس">${success}${form}</section></div>`;
+  return page(ctx, { title: 'تماس با تحریریه', description: 'راه ارتباط رسمی با تحریریه نبض ساردو برای ارسال توضیح، اعلام خطا، درخواست اصلاح یا پیگیری موضوعات خبری.', canonical: '/contact', body, bodyClass: 'nz-form-page', ticker: false, scripts: `<script src="${assetUrl(ctx, 'forms.js')}" defer></script>` });
+}
+
+function sendNewsPage(ctx, params) {
+  const ok = params.ok === '1';
+  const upload = params.uploadError === 'large' ? 'حجم فایل ارسالی بیش از حد مجاز است.' : params.uploadError === 'type' ? 'فرمت فایل پشتیبانی نمی‌شود.' : '';
+  const guide = `<aside class="nz-glass nz-channels nz-channels--guide" aria-labelledby="nz-g-h"><h2 id="nz-g-h">پیش از ارسال بدانید</h2><ul>
+<li><span class="nz-channels__ic" aria-hidden="true">${ICON.shield}</span><span><b>محرمانگی هویت فرستنده</b><small>درج نام و شماره تماس کاملاً اختیاری است و صرفاً برای پیگیری صحت خبر استفاده می‌شود.</small></span></li>
+<li><span class="nz-channels__ic" aria-hidden="true">${ICON.clock}</span><span><b>دقت در مکان و زمان</b><small>ذکر نام روستا، محور مواصلاتی یا نهاد مرتبط به بررسی سریع‌تر در تحریریه کمک می‌کند.</small></span></li>
+<li><span class="nz-channels__ic" aria-hidden="true">${ICON.ban}</span><span><b>منع آگهی، رپورتاژ و ترحیم</b><small>ارسال هرگونه آگهی تبلیغاتی، رپورتاژ سفارشی و اطلاعیه ترحیم یا مراسم فوت به‌صورت خودکار رد می‌شود.</small></span></li>
+</ul></aside>`;
+  const success = `<div class="nz-done" data-form-done${ok ? '' : ' hidden'} role="status" tabindex="-1"><span class="nz-done__ic" aria-hidden="true">${ICON.check}</span><h2>گزارش شما با موفقیت در صف تحریریه ثبت شد.</h2><p>خبر مردمی در سامانه تحریریه ثبت شد و پس از راستی‌آزمایی بررسی می‌شود.</p><a class="nz-btn nz-btn--ink" href="/send-news" data-form-again>ارسال گزارش دیگر</a></div>`;
+  const regions = REGIONS.map((r, i) => `<option value="${esc(r.name)}" data-id="${r.id}"${i === 0 ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+  const desks = CITIZEN_DESKS.map(([id, name], i) => `<option value="${id}"${i === 0 ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  const form = `<form class="nz-form" method="post" action="/send-news" enctype="multipart/form-data" data-nz-form="citizen"${ok ? ' hidden' : ''}>
+<h2 class="nz-form__title">ارسال گزارش به تحریریه</h2>
+<div class="nz-alert nz-alert--error" data-form-error role="alert"${upload ? '' : ' hidden'}>${esc(upload)}</div>
+${honeypot}
+<div class="nz-form__grid">
+${formField('citizen-title', 'تیتر یا موضوع گزارش <i aria-hidden="true">*</i>', '<input id="citizen-title" name="headline" type="text" maxlength="160" required placeholder="مثلاً: وضعیت جاده روستایی در ارتفاعات ساردوئیه پس از بارندگی">', { wide: true })}
+${formField('citizen-region', 'منطقه / شهر', `<select id="citizen-region" name="location">${regions}</select>`)}
+${formField('citizen-category', 'میز موضوعی', `<select id="citizen-category" name="category">${desks}</select>`)}
+${formField('citizen-body', 'شرح کامل رویداد یا مطالبه <i aria-hidden="true">*</i>', '<textarea id="citizen-body" name="details" rows="6" maxlength="8000" required placeholder="جزئیات رویداد، مکان دقیق، زمان و خواسته‌های اهالی را بنویسید..."></textarea>', { wide: true })}
+${formField('citizen-name', 'نام ارسال‌کننده (اختیاری)', '<input id="citizen-name" name="name" type="text" maxlength="120" autocomplete="name" placeholder="ناشناس">')}
+${formField('citizen-contact', 'شماره تماس یا ایمیل (اختیاری)', '<input id="citizen-contact" name="phone" type="text" maxlength="160" inputmode="tel" dir="auto" placeholder="صرفاً جهت پیگیری تحریریه">')}
+<div class="nz-field nz-field--wide"><span class="nz-field__label" id="citizen-file-l">تصویر پیوست (اختیاری)</span>
+<label class="nz-drop" data-drop for="citizen-file"><span class="nz-drop__ic" aria-hidden="true">${ICON.image}</span><span class="nz-drop__t">انتخاب تصویر از دستگاه (حداکثر ۴ مگابایت)</span><small>JPG، PNG، WebP یا GIF</small><input id="citizen-file" class="nz-drop__input" type="file" name="mediaFile" accept="image/jpeg,image/png,image/webp,image/gif" aria-labelledby="citizen-file-l"></label>
+<div class="nz-drop__preview" data-drop-preview hidden><img alt="پیش‌نمایش تصویر پیوست"><div><span>تصویر آماده ارسال است</span><button type="button" class="nz-link-btn" data-drop-remove>حذف تصویر</button></div></div>
+</div>
+</div>
+<div class="nz-form__foot"><button class="nz-btn nz-btn--glow nz-form__submit" type="submit" data-busy="در حال ارسال...">${ICON.send}<span>ثبت و ارسال به تحریریه</span></button><p class="nz-form__fine">اطلاعات تماس فقط برای بررسی خبر و ارتباط تحریریه استفاده می‌شود.</p></div>
+</form>`;
+  const body = `${pageHead({ title: 'ارسال گزارش، تصویر یا مطالبه مردمی', eyebrow: 'میز شهروندخبرنگار نبض ساردو', intro: 'نبض ساردو صدای مستقل ساردوئیه، جیرفت، عنبرآباد، کهنوج و روستاهای جنوب کرمان است. هر گزارش ثبت‌شده مستقیماً وارد صف بررسی تحریریه می‌شود.', g: ['#ee8a2a', '#e65a82', '#6d3ae6'], crumbs: [['', 'ارسال خبر مردمی']] })}
+<div class="nz-wrap nz-formpage">${guide}<section class="nz-glass nz-glass--read nz-formcard" aria-label="فرم ارسال خبر مردمی">${success}${form}</section></div>`;
+  return page(ctx, { title: 'ارسال خبر مردمی', description: 'گزارش، عکس یا مطالبه مردمی خود را برای تحریریه نبض ساردو بفرستید.', canonical: '/send-news', active: '', body, bodyClass: 'nz-form-page', ticker: false, robots: 'noindex,follow', scripts: `<script src="${assetUrl(ctx, 'forms.js')}" defer></script>` });
+}
+
+/* ---------- follow-ups and hubs ---------- */
+const FOLLOW_STATUS = {
+  announced: ['اعلام شد', '#3d5ce0'], started: ['شروع شد', '#0b6e9e'], progress: ['در حال اجرا', '#a14a0d'],
+  completed: ['تکمیل شد', '#14733f'], paused: ['متوقف / در انتظار', '#b3261e'], closed: ['مختومه', '#46526e']
+};
+function followUpPage(ctx) {
+  const list = (Array.isArray(ctx.followups) ? ctx.followups : []).slice(0, 60);
+  const cards = list.map(x => {
+    const [label, color] = FOLLOW_STATUS[String(x.status || 'announced')] || FOLLOW_STATUS.announced;
+    const d = parseDate(x.updatedAt || x.createdAt);
+    const meta = [x.promisor, x.location, x.deadline ? 'موعد: ' + x.deadline : ''].map(v => String(v || '').trim()).filter(Boolean);
+    const src = /^https?:\/\//i.test(String(x.sourceUrl || '')) ? String(x.sourceUrl) : '';
+    return `<article class="nz-glass nz-follow" data-tilt style="--c:${color}"><header><span class="nz-follow__st"><i aria-hidden="true"></i>${esc(label)}</span>${d ? timeTag(d, ctx.now) : ''}</header><h2>${esc(T(String(x.title || 'پرونده پیگیری')))}</h2>${x.promise ? `<p>${esc(T(String(x.promise)))}</p>` : ''}${meta.length ? `<p class="nz-follow__meta">${meta.map(esc).join(' · ')}</p>` : ''}${x.note ? `<p class="nz-follow__note"><b>آخرین وضعیت:</b> ${esc(T(String(x.note)))}</p>` : ''}${src ? `<a class="nz-more" href="${esc(src)}" target="_blank" rel="noopener">${esc(String(x.sourceLabel || 'مشاهده منبع'))}${ARROW}</a>` : ''}</article>`;
+  }).join('');
+  const grid = cards ? `<div class="nz-follows">${cards}</div>` : '<div class="nz-empty nz-glass">هنوز پرونده عمومی برای پیگیری ثبت نشده است.</div>';
+  const body = `${pageHead({ title: 'پیگیری تا نتیجه', eyebrow: 'میز پیگیری مطالبات عمومی', intro: 'رصد مستمر وعده‌ها، پروژه‌های عمرانی و مطالبات مردم ساردوئیه، جیرفت و جنوب کرمان از زمان اعلام تا اجرای نهایی.', g: ['#14a868', '#1f8fe0', '#7a5cf0'], crumbs: [['', 'پیگیری تا نتیجه']], extra: list.length ? `<div class="nz-phead__count"><span class="nz-chip-glass">${faDigits(list.length)} پرونده</span></div>` : '' })}<div class="nz-wrap nz-listing">${grid}</div>`;
+  return page(ctx, { title: 'پیگیری تا نتیجه', description: 'پرونده‌های عمومی که نبض ساردو وضعیت آن‌ها را از زمان اعلام تا نتیجه دنبال می‌کند.', canonical: '/follow-up', body, ticker: false });
+}
+
+function hubTile({ href, name, count, items, style, ctx }) {
+  return `<div class="nz-region nz-glass" data-tilt style="${style}"><a class="nz-region__name" href="${href}"><i class="nz-cover__lens" aria-hidden="true"></i><b>${esc(name)}</b><span>${faDigits(count)} خبر</span></a><ul>${items.slice(0, 3).map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${esc(T(fa(a.title)))}</a>${timeTag(d, ctx.now, 'stamp')}</li>`; }).join('') || '<li><span class="nz-meta">هنوز خبری ثبت نشده است.</span></li>'}</ul></div>`;
+}
+function regionsHub(ctx) {
+  const tiles = REGIONS.map(r => { const items = ctx.latest.filter(a => a.region === r.id); return hubTile({ href: '/local/' + r.slug, name: r.name, count: items.length, items, style: gvars(r.g), ctx }); }).join('');
+  const body = `${pageHead({ title: 'شهرهای جنوب کرمان', eyebrow: 'خبرهای محلی', intro: 'خبرهای هر شهر، جدا و مرتب؛ از ساردوئیه و جیرفت تا عنبرآباد، کهنوج و سراسر جنوب استان.', g: ['#1f6fe0', '#7a5cf0', '#2fc6e0'], crumbs: [['', 'مناطق']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
+  return page(ctx, { title: 'مناطق', description: 'خبرهای محلی ساردوئیه، جیرفت، عنبرآباد، کهنوج و جنوب کرمان.', canonical: '/regions', body, ticker: false });
+}
+function desksHub(ctx) {
+  const tiles = CATEGORIES.map(c => { const items = ctx.latest.filter(a => a.category === c.id); return hubTile({ href: '/category/' + c.slug, name: c.name, count: items.length, items, style: deskVars(c), ctx }); }).join('');
+  const body = `${pageHead({ title: 'سرویس‌های خبری', eyebrow: 'میزهای تحریریه', intro: 'همه سرویس‌های نبض ساردو در یک نگاه؛ تازه‌ترین خبرهای هر میز.', g: ['#3d5ce0', '#9a63f2', '#22b4d0'], crumbs: [['', 'سرویس‌ها']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
+  return page(ctx, { title: 'سرویس‌های خبری', description: 'سرویس‌های خبری نبض ساردو: ساردوئیه، حوادث، آب‌وهوا، اجتماعی، سیاسی، فرهنگی، کشاورزی، ورزش و خبر کوتاه.', canonical: '/categories', body, ticker: false });
+}
+
 // Display-only copy with the time-colon rule applied to title and deck (stored data is never changed).
 function clean(a) {
   if (!a) return a;
@@ -481,7 +610,7 @@ function clean(a) {
 }
 
 function makeCtx(data, params = {}) {
-  return { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true };
+  return { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true, followups: Array.isArray(data.followups) ? data.followups : [] };
 }
 
 /**
@@ -499,6 +628,11 @@ export function renderLuxe(pathname, searchParams, data) {
   if (p === '/all-news' || p === '/archive') return ok(archive(ctx, params));
   if (p === '/search') return ok(searchPage(ctx, params));
   if (p === '/about' || p === '/editorial-policy') return ok(simplePage(ctx, p.slice(1)));
+  if (p === '/contact') return ok(contactPage(ctx, params));
+  if (p === '/send-news' || p === '/submit') return ok(sendNewsPage(ctx, params));
+  if (p === '/follow-up') return ok(followUpPage(ctx));
+  if (p === '/regions') return ok(regionsHub(ctx));
+  if (p === '/categories' || p === '/desks') return ok(desksHub(ctx));
   let m = p.match(/^\/category\/([^/]+)$/);
   if (m) { const c = categoryForSlug(m[1]); return c ? ok(categoryPage(ctx, c, params)) : null; }
   m = p.match(/^\/(?:local|region)\/([^/]+)$/);
@@ -511,9 +645,22 @@ export function renderLuxe(pathname, searchParams, data) {
   return null;
 }
 
-export function notFoundLuxe(data) {
+// Error pages. They render without the article list (no database read): the latest-news strip is
+// added only when the caller already holds the list (the preview does), otherwise the desks are offered.
+const ERRORS = {
+  404: { code: '۴۰۴', eyebrow: 'خطای ۴۰۴', title: 'این صفحه پیدا نشد', text: 'ممکن است خبر حذف شده یا نشانی آن تغییر کرده باشد. از صفحه نخست یا جستجو ادامه دهید.', page: 'صفحه پیدا نشد' },
+  410: { code: '۴۱۰', eyebrow: 'خبر برداشته شده', title: 'این خبر دیگر در دسترس نیست', text: 'این مطلب به تصمیم تحریریه از نبض ساردو برداشته شده است. تازه‌ترین خبرها را از صفحه نخست یا جستجو دنبال کنید.', page: 'خبر در دسترس نیست' },
+  503: { code: '۵۰۳', eyebrow: 'اختلال موقت', title: 'اختلال موقت در پردازش درخواست', text: 'سرویس در حال همگام‌سازی است؛ لطفاً چند ثانیه دیگر صفحه را تازه کنید.', page: 'خطای موقت سرویس' }
+};
+export function errorLuxe(status, data = {}) {
+  const e = ERRORS[status] || ERRORS[404];
   const ctx = makeCtx(data, data.params || {});
   ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published')).map(clean);
-  const body = `<section class="nz-wrap nz-404"><div class="nz-404__glass nz-glass"><span class="nz-404__code" aria-hidden="true">۴۰۴</span><div class="nz-404__text"><span class="nz-phead__eyebrow">خطای ۴۰۴</span><h1>این صفحه پیدا نشد</h1><p>ممکن است خبر حذف شده یا نشانی آن تغییر کرده باشد. از صفحه نخست یا جستجو ادامه دهید.</p><form class="nz-filters nz-filters--search" action="/search" method="get" role="search"><label><span>جستجو در خبرها</span><input type="search" name="q" placeholder="عبارت مورد نظر"></label><button class="nz-btn nz-btn--ink" type="submit">جستجو</button></form><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/">بازگشت به صفحه نخست</a></p></div></div></section><section class="nz-wrap nz-section">${sectionHead('تازه‌ترین خبرها', { href: '/all-news' })}<div class="nz-grid3">${ctx.latest.slice(0, 3).map(a => storyCard(a, ctx)).join('')}</div></section>`;
-  return { status: 404, html: page(ctx, { title: 'صفحه پیدا نشد', canonical: '/', body, ticker: false }) };
+  const search = status === 503 ? `<p class="nz-actions"><a class="nz-btn nz-btn--glow" href="" onclick="location.reload();return false">تازه‌سازی صفحه</a><a class="nz-btn nz-btn--ghost" href="/">بازگشت به صفحه نخست</a></p>` : `<form class="nz-filters nz-filters--search" action="/search" method="get" role="search"><label><span>جستجو در خبرها</span><input type="search" name="q" placeholder="عبارت مورد نظر"></label><button class="nz-btn nz-btn--ink" type="submit">جستجو</button></form><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/">بازگشت به صفحه نخست</a></p>`;
+  const more = ctx.latest.length >= 3
+    ? `<section class="nz-wrap nz-section">${sectionHead('تازه‌ترین خبرها', { href: '/all-news' })}<div class="nz-grid3">${ctx.latest.slice(0, 3).map(a => storyCard(a, ctx)).join('')}</div></section>`
+    : status === 503 ? '' : `<section class="nz-wrap nz-section"><div class="nz-glass nz-err-desks">${sectionHead('سرویس‌های خبری', { href: '/all-news', link: 'همه خبرها' })}<nav class="nz-desk-chips nz-desk-chips--wrap" aria-label="سرویس‌ها">${CATEGORIES.map(c => `<a class="nz-chip" href="/category/${c.slug}" style="${deskVars(c)}"><i class="nz-dot" aria-hidden="true"></i>${esc(c.name)}</a>`).join('')}</nav></div></section>`;
+  const body = `<section class="nz-wrap nz-404"><div class="nz-404__glass nz-glass"><span class="nz-404__code" aria-hidden="true">${e.code}</span><div class="nz-404__text"><span class="nz-phead__eyebrow">${e.eyebrow}</span><h1>${e.title}</h1><p>${e.text}</p>${search}</div></div></section>${more}`;
+  return { status, html: page(ctx, { title: e.page, canonical: '/', body, ticker: false, robots: 'noindex,follow' }) };
 }
+export function notFoundLuxe(data) { return errorLuxe(404, data); }
