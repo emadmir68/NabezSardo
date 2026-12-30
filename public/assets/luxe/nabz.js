@@ -39,9 +39,9 @@
   const judge = img => {
     if (!img.naturalWidth) return fallback(img);
     const min = Number(img.dataset.min || 0);
-    // Upscaling a small upload more than ~1.6x in its slot looks soft; the designed cover is better.
+    // Upscaling a small upload past its slot width looks soft; the designed cover is better.
     const slot = img.parentNode ? img.parentNode.clientWidth : 0;
-    if ((min && img.naturalWidth < min * 0.6) || (slot && img.naturalWidth * 1.6 < slot)) return fallback(img);
+    if ((min && img.naturalWidth < min * 0.6) || (slot && img.naturalWidth < slot * 0.9)) return fallback(img);
     if (pctx) {
       try {
         pctx.clearRect(0, 0, 8, 8); pctx.drawImage(img, 0, 0, 8, 8);

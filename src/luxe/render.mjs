@@ -70,7 +70,8 @@ function cover(a, ctx, size) {
   const style = `--c:${c.color};--tone:${(h >>> 3) % 5};--gx:${15 + ((h >>> 11) % 70)}%;--hs:${[-14, -7, 0, 7, 14][(h >>> 14) % 5]}`;
   // Small covers zoom into the motif so its lines stay legible at thumbnail size.
   const vb = size === 'thumb' ? '300 40 300 200' : size === 'card' ? '160 20 440 293' : '0 0 600 400';
-  const word = size === 'wide' || size === 'card' ? `<span class="nz-cover__word" aria-hidden="true">${esc(c.name)}</span>` : '';
+  // The cover's word is the dateline (the place), set large: the desk is already told by the colour.
+  const word = size === 'wide' || size === 'card' ? `<span class="nz-cover__word" aria-hidden="true">${esc(place || c.name)}</span>` : '';
   const labels = size === 'banner' ? `<span class="nz-cover__desk">${esc(c.name)}</span>${place ? `<span class="nz-cover__place">${esc(place)}</span>` : ''}` : '';
   return `<div class="nz-cover nz-cover--${size}${flip}" style="${style}" data-motif="${motif}"><svg class="nz-cover__art" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href="#nz-${motif}" width="600" height="400"/></svg>${word}${labels}</div>`;
 }

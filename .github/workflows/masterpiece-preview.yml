@@ -59,7 +59,9 @@ jobs:
       - name: Smoke test preview
         run: |
           set -euo pipefail
-          sleep 8
+          # A new workers.dev hostname can answer 404 for a short while after the first deploy.
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 4; done
+          sleep 4
           for p in / /all-news /category/incidents /local/jiroft "/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA" /about; do
             code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$p")
             echo "$p -> $code"; test "$code" = 200

@@ -128,7 +128,11 @@ ol,ul{padding:0;list-style:none}
 .nz-cover--wide .nz-fig--designed .nz-cover{position:absolute}
 .nz-fig--photo.nz-fig--designed img{display:none}
 
-/* hover: quiet image drift + underline */
+/* hover: a quiet lift, image drift and underline */
+.nz-card .nz-fig,.nz-row .nz-fig{transition:transform .45s var(--ease),box-shadow .45s var(--ease)}
+.nz-card__link:hover .nz-fig{transform:translateY(-3px);box-shadow:0 14px 28px -16px rgba(17,26,43,.45)}
+.nz-lead--type .nz-lead__panel{transition:box-shadow .45s var(--ease)}
+.nz-lead--type .nz-lead__link:hover .nz-lead__panel{box-shadow:0 22px 44px -24px rgba(17,26,43,.55)}
 .nz-card__link:hover .nz-fig img,.nz-lead__link:hover .nz-fig img,.nz-row a:hover .nz-fig img{transform:scale(1.035)}
 .nz-card__link:hover .nz-cover__art,.nz-lead__link:hover .nz-cover__art{transform:scale(1.06)}
 .nz-card__link:hover .nz-cover--flip .nz-cover__art,.nz-lead__link:hover .nz-cover--flip .nz-cover__art{transform:scale(-1.06,1.06)}

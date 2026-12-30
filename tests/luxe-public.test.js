@@ -59,7 +59,7 @@ test('blank uploads named by the host fall back to the designed cover',()=>{
   const {html}=render('/','',{blank:new Set(['/uploads/featured-x.jpg'])});
   assert.doesNotMatch(html,/src="\/uploads\/featured-x\.jpg"/);
   assert.match(js,/sd < 4/);
-  assert.match(js,/naturalWidth \* 1\.6 < slot/);
+  assert.match(js,/naturalWidth < slot \* 0\.9/);
 });
 test('article keeps one share bar, story tools, the illustration label and the reading hooks',()=>{
   const {html}=render('/news/abc123');
