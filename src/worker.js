@@ -772,6 +772,52 @@ function luxeArticles(snap){
   if(!snap.luxeArticles)snap.luxeArticles=snap.publishedList.map(a=>withArt(geminiBridge.mapArticle(a,{summary:false}),snap.artNames));
   return snap.luxeArticles;
 }
+/* Vision Glass pages render the full article list per request (~100-400 ms CPU).
+   Uncached, steady browser traffic burns the Worker CPU allowance (error 1102).
+   Edge-cache the rendered HTML per colo for a short TTL; analytics still record via waitUntil. */
+const LUXE_HTML_CACHE_TTL_MS=60000;
+function luxeCacheKey(url){
+  const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-luxe1");
+  const q=new URLSearchParams(url.searchParams);q.delete("__cv");q.sort();
+  const qs=q.toString();
+  return new Request("https://nabzesardo.ir/__edge_luxe"+url.pathname+"?"+(qs?qs+"&":"")+"__cv="+ver,{method:"GET"});
+}
+async function luxeCacheGet(url){
+  try{
+    const hit=await caches.default.match(luxeCacheKey(url));
+    if(hit){
+      const age=Number(hit.headers.get("x-nabzesardo-luxe-cache-age")||0);
+      if(Number.isFinite(age)&&Date.now()-age<LUXE_HTML_CACHE_TTL_MS)return hit;
+    }
+  }catch{}
+  return null;
+}
+async function luxeCachePut(url,html,status,articleId){
+  try{
+    await caches.default.put(luxeCacheKey(url),new Response(html,{status,headers:{
+      "content-type":"text/html; charset=utf-8",
+      "cache-control":"public, max-age=60",
+      "x-nabzesardo-luxe-cache-age":String(Date.now()),
+      "x-nabzesardo-luxe-article":String(articleId||"")
+    }}));
+  }catch{}
+}
+async function serveLuxeCached(request,url,p,ctx){
+  if(url.searchParams.has("studio")||p==="/studio"||p==="/admin/login")return null;
+  const hit=await luxeCacheGet(url);
+  if(!hit)return null;
+  const articleId=String(hit.headers.get("x-nabzesardo-luxe-article")||"");
+  if(ctx&&fastTrackablePath(p)&&!fastBot(request.headers.get("user-agent")||"")){
+    ctx.waitUntil(recordFastVisit(request,p,articleId).catch(err=>console.error("luxe-analytics",String(err?.message||err))));
+  }
+  return new Response(request.method==="HEAD"?null:hit.body,{status:hit.status,headers:{
+    ...securityHeaders(),
+    "content-type":"text/html; charset=utf-8",
+    "cache-control":"no-store",
+    "x-nabzesardo-presentation":"vision-glass-2027",
+    "x-nabzesardo-luxe-cache":"hit"
+  }});
+}
 async function handleLuxePublic(request,url,p,ctx){
   if(url.searchParams.has("studio")||p==="/studio")return null;
   const snap=await getPublicSnapshot();
@@ -786,6 +832,10 @@ async function handleLuxePublic(request,url,p,ctx){
   }
   const out=renderLuxe(p,url.searchParams,{articles,article,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
   if(!out)return null;
+  if(out.status===200&&p!=="/admin/login"){
+    if(ctx)ctx.waitUntil(luxeCachePut(url,out.html,out.status,articleId));
+    else await luxeCachePut(url,out.html,out.status,articleId);
+  }
   if(ctx&&fastTrackablePath(p)&&!fastBot(request.headers.get("user-agent")||"")){
     ctx.waitUntil(recordFastVisit(request,p,articleId).catch(err=>console.error("luxe-analytics",String(err?.message||err))));
   }
@@ -2417,6 +2467,10 @@ export default {
       if(request.method==='GET'&&geminiPage&&accept.includes('text/html')&&!requiresSeoHtml(ua)){
         // A removed or blocked article must not receive a successful SPA shell.
         // Older short-code aliases are resolved by the existing server route.
+        if(luxeEnabled()){
+          const cachedLuxe=await serveLuxeCached(request,url,p,ctx);
+          if(cachedLuxe)return cachedLuxe;
+        }
         const articleRoute=p.match(/^\/(?:news|n)\/(.+)$/);
         if(articleRoute){
           const snap=await getPublicSnapshot();
