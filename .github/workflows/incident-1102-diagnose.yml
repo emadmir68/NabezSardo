@@ -16,6 +16,9 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
+      - name: account plan (read-only)
+        run: |
+          for u in "workers/account-settings" "subscriptions" "workers/scripts/nabzesardo-cloudflare/settings"; do echo "== $u"; curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/$u" | head -c 2500; echo; done
       - name: app_state row sizes (no values)
         run: $W d1 execute nabzesardo-cloudflare-db --remote --json --command "SELECT key,length(value) AS bytes,updated_at FROM app_state WHERE length(value)>20000 ORDER BY bytes DESC;"
       - name: tail worker while probing
@@ -23,7 +26,7 @@ jobs:
           set +e
           ( timeout 75 $W tail nabzesardo-cloudflare --format json > tail.jsonl 2> tail.err ) &
           sleep 20
-          for i in 1 2 3 4 5 6; do for p in /api/gemini/config /robots.txt /all-news /sitemap.xml; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'accept: */*' "https://nabzesardo.ir$p?diag=$i$RANDOM"; done; sleep 4; done
+          for i in 1 2 3 4 5 6; do for p in /api/gemini/config /robots.txt /all-news /sitemap.xml /; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'accept: text/html' "https://nabzesardo.ir$p?diag=$i$RANDOM"; done; sleep 4; done
           wait
           echo "--- tail stderr"; tail -20 tail.err
           echo "--- outcomes"; node -e '
