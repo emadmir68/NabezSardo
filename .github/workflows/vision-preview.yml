@@ -4,7 +4,7 @@ name: Vision Glass 2027 — isolated preview
 # production Worker, routes, D1, queues, cron, AI or Arvan storage.
 on:
   push:
-    branches: [redesign/vision-glass-2027, redesign/vision-glass-all-pages, redesign/vision-glass-media-studio]
+    branches: [redesign/vision-glass-2027, redesign/vision-glass-all-pages]
     paths-ignore:
       - 'cloudflare/headline-cleanup/**'
       - '.github/workflows/headline-cleanup-d1.yml'
@@ -80,8 +80,6 @@ jobs:
           grep -q 'data-article-root' /tmp/article.html
           curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/nabz.css?v=$GITHUB_SHA" | grep -i 'content-type: text/css'
           curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/fonts/vazirmatn-var.woff2" >/dev/null
-          for f in nabz-media-studio.js nabz-media.js nabz-media-studio.css mp4-muxer.min.js; do curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/media/$f" >/dev/null; done
-          grep -q "data-article-media-studio" /tmp/article.html
           echo "### Vision Glass preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Screenshots (desktop + mobile)
         run: |

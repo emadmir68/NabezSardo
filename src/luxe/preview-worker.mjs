@@ -110,11 +110,6 @@ export default {
       const data = await loadData();
       return Response.json(data.config || {}, { headers: { 'cache-control': 'no-store', ...NOINDEX } });
     }
-    // Read-only public article list (the media studio's "today's headlines" Reel reads it same-origin).
-    if (p === '/api/gemini/articles') {
-      const up = await fetch(ORIGIN + '/api/gemini/articles' + (url.searchParams.get('summary') === '1' ? '?summary=1' : ''), { headers: { accept: 'application/json' } });
-      return new Response(up.body, { status: up.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...NOINDEX } });
-    }
     if (p.startsWith('/admin') || p === '/studio' || p.startsWith('/api/') || p === '/feed.xml') {
       return Response.redirect(ORIGIN + url.pathname + url.search, 302);
     }

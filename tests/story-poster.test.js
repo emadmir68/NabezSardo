@@ -2,8 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
-const src=name=>read('gemini-source/src/'+name);
+const src=name=>fs.readFileSync(path.join(__dirname,'../gemini-source/src',name),'utf8');
 
 test('Story entry points preserve article sharing, bookmarking and independent card links',()=>{
   for(const name of ['ArticleReader','MagazineCards','LiveHero']){
@@ -15,48 +14,81 @@ test('Story entry points preserve article sharing, bookmarking and independent c
   assert.match(src('components/MagazineCards.tsx'),/<\/a>[\s\S]*<StoryButton/);
 });
 
-test('the editors\' React studio opens the shared Vision Glass media studio, with the full article text',()=>{
-  const s=src('components/StoryButton.tsx');
-  assert.match(s,/\/assets\/media\/nabz-media-studio\.js/);
-  assert.match(s,/_summaryOnly\?await fetchLiveArticleByKey/);
-  assert.match(s,/fromApiArticle/);
-  assert.match(s,/tab:'reel'/);
-  // The old dark/gold poster and reel code (and its video library) are gone.
-  for(const f of ['components/StoryStudio.tsx','components/ReelTools.tsx','utils/newsReel.ts','utils/portableVideo.ts','utils/storyPoster.ts','utils/storyPages.mjs','utils/reelDays.mjs'])
-    assert.equal(fs.existsSync(path.join(__dirname,'../gemini-source/src',f)),false,f);
-  assert.doesNotMatch(read('gemini-source/package.json'),/mediabunny/);
+test('Poster canvas exports a Story JPEG with editorial attribution and illustration credits',()=>{
+  const s=src('utils/storyPoster.ts');
+  assert.match(s,/canvas.width=1080\*scale/);
+  assert.match(s,/canvas.height=1920\*scale/);
+  assert.match(s,/image\/jpeg/);
+  assert.match(s,/a.coverImage[\s\S]*a.gallery[\s\S]*a.illustrationUrl[\s\S]*editorial-v1/);
+  assert.match(s,/تصویرسازی با هوش مصنوعی/);
+  assert.match(s,/cleanEditorialDeck\(title/);
+  assert.match(s,/nabzesardo.ir/);
 });
 
-test('every share entry point reaches the studio: article buttons, older script names and the admin share kit',()=>{
-  const studio=read('public/assets/media/nabz-media-studio.js');
-  for(const sel of ['data-article-media-studio','data-article-instagram-post','data-article-text-story','data-share-kit-story'])assert.match(studio,new RegExp(sel));
-  assert.match(studio,/'fulltext'/);assert.match(studio,/'post'/);assert.match(studio,/'reel'/);
-  const kit=read('lib/view-admin.js');
-  assert.match(kit,/data-share-kit-story\b/);
-  assert.match(kit,/<script src="\/assets\/media\/nabz-media-studio\.js" defer><\/script>/);
-  assert.match(kit,/data-story-date=/);
-  // The share kit's redistribution form and duplicate-send wording are untouched.
-  assert.match(kit,/action="\/admin\/articles\/\$\{e\(a\.id\)\}\/redistribute"/);
-  assert.match(kit,/شبکه‌های ارسال‌شده یا با نتیجه نامشخص دوباره ارسال نمی‌شوند/);
+test('Poster sharing requires explicit action, pre-encoded file and download fallback',()=>{
+  const s=src('components/StoryStudio.tsx');
+  assert.match(s,/files:\[file\]/);
+  assert.match(s,/navigator.canShare[\s\S]*navigator.share\(data\)/);
+  assert.match(s,/anchor.download=file.name/);
+  assert.match(s,/navigator.clipboard.writeText\(link\)/);
+  assert.match(s,/onClick=\{share\}/);
+  assert.match(s,/onClick=\{download\}/);
+  assert.doesNotMatch(s,/fetch\(/);
 });
 
-test('sharing needs an explicit tap on a prepared file, with a download fallback and the caption copied',()=>{
-  const s=read('public/assets/media/nabz-media-studio.js');
-  assert.match(s,/navigator\.canShare\(payload\)[\s\S]*navigator\.share\(payload\)/);
-  assert.match(s,/a = h\('a', \{ href: u, download: file\.name \}\)/);
-  assert.match(s,/copyText\(capText\)/);
-  assert.match(s,/disabled: true/); // buttons wait for the rendered file
+test('Full article replaces a repeated teaser, retaining text and paragraph order',async()=>{
+  const {paragraphsForStory}=await import('../gemini-source/src/utils/storyPages.mjs');
+  const title='خبر امروز',body=['متن کامل و جزئیات خبر','دومین بند خبر'];
+  assert.deepEqual(paragraphsForStory(title,'متن کامل…',[title,...body]),body);
+  assert.deepEqual(paragraphsForStory(title,'خلاصه‌ای جداگانه',body),['خلاصه‌ای جداگانه',...body]);
+  assert.deepEqual(paragraphsForStory(title,'',[]),[]);
+  assert.deepEqual(paragraphsForStory(title,'',[title+' متن کامل و جزئیات خبر',body[1]]),body);
 });
 
-test('the media studio sends nothing anywhere: no POST, no distribution endpoints',()=>{
-  for(const f of ['public/assets/media/nabz-media-studio.js','public/assets/media/nabz-media.js']){
-    const s=read(f);
-    assert.doesNotMatch(s,/method:\s*['"]POST/i);
-    assert.doesNotMatch(s,/telegram|rubika|whatsapp|redistribute|\/admin\//i);
+test('Slides preserve all lines exactly, without overflow or an orphan final line',async()=>{
+  const {splitSlides}=await import('../gemini-source/src/utils/storyPages.mjs');
+  for(let n=0;n<240;n++){
+    const rows=Array.from({length:n},(_,i)=>'متن '+i+(i%7===5?'؟':''));
+    const pages=splitSlides(rows,8,13);
+    assert.deepEqual(pages.flat(),rows);
+    assert.ok(pages[0].length<=8);
+    assert.ok(pages.slice(1).every(p=>p.length>0&&p.length<=13));
+    if(n>8)assert.ok(pages.at(-1).length>=4);
+    else assert.equal(pages.length,1);
   }
+  assert.equal(splitSlides(['a','b','c','d','e','f.','g','h','i','j'],8,13)[0].length,6);
 });
 
-test('blob previews are allowed by the content security policy',()=>{
-  assert.match(read('src/worker.js'),/img-src 'self' data: blob: https:/);
-  assert.match(read('app.js'),/img-src 'self' data: blob: https:/);
+test('Studio fetches missing article text, numbers slides and supports saving the whole set',()=>{
+  const s=src('components/StoryStudio.tsx');
+  assert.match(s,/_summaryOnly\?await fetchLiveArticleByKey/);
+  assert.match(s,/full\?\.id===a.id/);
+  assert.match(s,/storyZip\(files\)/);
+  assert.match(s,/go\(page\+1\)/);
+  assert.match(s,/go\(page-1\)/);
+  assert.match(src('utils/storyPoster.ts'),/String\(page\+1\).padStart/);
+});
+
+test('A source desk name before the lead does not cause a duplicate summary',async()=>{
+  const {paragraphsForStory}=await import('../gemini-source/src/utils/storyPages.mjs');
+  const lead='نگرانی‌ها درباره هوش مصنوعی به سراسر جهان نفوذ کرده است.';
+  const source=['فناوری اطلاعات و ارتباطات نگرانی ها درباره هوش مصنوعی به سراسر جهان نفوذ کرده است. گزارش کامل'];
+  assert.deepEqual(paragraphsForStory('تیتر خبر',lead,source),source);
+});
+
+test('Persian justification distributes a small gap and leaves sparse lines alone',async()=>{
+  const {storySpacing}=await import('../gemini-source/src/utils/storyPages.mjs');
+  assert.equal(storySpacing(838,878,8,46),5);
+  assert.equal(storySpacing(400,878,6,46),0);
+  assert.equal(storySpacing(890,878,4,46),0);
+  assert.equal(storySpacing(830,878,1,46),0);
+  assert.equal(storySpacing(700,878,4,46),46*.36);
+});
+
+test('Posters preserve paragraph endings, avoid duplicated glass art and offer preview zoom',()=>{
+  const poster=src('utils/storyPoster.ts');
+  assert.match(poster,/fa&&!plan\.endLines/);
+  assert.doesNotMatch(poster,/picture\(0,0,1080,1920\)/);
+  assert.match(src('components/StoryStudio.tsx'),/setZoom\(!zoom\)/);
+  assert.match(src('components/studio.css'),/\.story-zoom/);
 });
