@@ -154,7 +154,8 @@ jobs:
           node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate cold" 1 4 | tee -a /tmp/perf/summary.txt
           node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate warm" 1 4 | tee -a /tmp/perf/summary.txt
           node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate burst x2 conc 8" 2 8 | tee -a /tmp/perf/summary.txt
-          sleep 70; pkill -f "wrangler.*tail" || true; sleep 1
+          # Cron triggers can take a minute or two to register after a deploy; wait for at least one tick.
+          sleep 150; pkill -f "wrangler.*tail" || true; sleep 1
           node scripts/perf/tail-summary.mjs /tmp/perf/tail-C.json "C candidate tail (incl. cron)" | tee -a /tmp/perf/summary.txt
 
       - name: "Production: passive tail for 90 s (observation only, no requests sent)"

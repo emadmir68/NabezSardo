@@ -26,6 +26,7 @@ const group = e => {
   return 'page';
 };
 const stats = {};
+const heavy = [];
 let outcomes = {};
 for (const e of events) {
   const g = group(e);
@@ -34,10 +35,16 @@ for (const e of events) {
   outcomes[e.outcome] = (outcomes[e.outcome] || 0) + 1;
   if (e.outcome === 'exceededCpu' || e.outcome === 'exceededResources') s.exceededCpu++;
   else if (e.outcome && e.outcome !== 'ok') s.other++;
-  if (typeof e.cpuTime === 'number') s.cpu.push(e.cpuTime);
+  if (typeof e.cpuTime === 'number') {
+    s.cpu.push(e.cpuTime);
+    let p = g; try { const u = new URL(e.event?.request?.url || ''); p = u.pathname + (u.search ? '?…' : ''); } catch {}
+    const ua = String(e.event?.request?.headers?.['user-agent'] || '');
+    heavy.push({ cpu: e.cpuTime, what: g + ' ' + p + (/bot/i.test(ua) ? ' [bot]' : ''), outcome: e.outcome });
+  }
   if (typeof e.wallTime === 'number') s.wall.push(e.wallTime);
 }
 const q = (arr, p) => { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
 const out = { label, events: events.length, outcomes, groups: {} };
 for (const [g, s] of Object.entries(stats)) out.groups[g] = { n: s.n, exceededCpu: s.exceededCpu, otherErrors: s.other, cpuP50: q(s.cpu, 0.5), cpuP90: q(s.cpu, 0.9), cpuMax: q(s.cpu, 1), over10ms: s.cpu.filter(x => x > 10).length };
+out.heaviest = heavy.sort((a, b) => b.cpu - a.cpu).slice(0, 10).map(h => h.cpu + 'ms ' + h.what + (h.outcome !== 'ok' ? ' (' + h.outcome + ')' : ''));
 console.log(JSON.stringify(out));

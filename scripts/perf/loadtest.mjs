@@ -13,7 +13,7 @@ async function get(path, ua = CHROME, accept = HTML) {
     const r = await fetch(base + path, { headers: { 'user-agent': ua, accept }, redirect: 'manual' });
     const body = await r.text();
     const cpuLimit = /1102|Worker exceeded resource limits|exceeded.*(?:CPU|resource)/i.test(body.slice(0, 4000)) && r.status >= 500;
-    return { path, ua: ua === GBOT ? 'bot' : ua === IPHONE ? 'iphone' : 'chrome', status: r.status, ms: Date.now() - t, cpuLimit, bytes: body.length, glass: body.includes('nz-masthead'), index: r.headers.get('x-nabzesardo-public-index') === '1', body };
+    return { path, ua: ua === GBOT ? 'bot' : ua === IPHONE ? 'iphone' : 'chrome', status: r.status, ms: Date.now() - t, cpuLimit, bytes: body.length, glass: body.includes('nz-masthead'), index: r.headers.get('x-nabzesardo-public-index') === '1', cache: r.headers.get('x-nabzesardo-luxe-cache') || r.headers.get('x-nabzesardo-edge-swr') || '', body };
   } catch (e) { return { path, status: 0, ms: Date.now() - t, err: String(e) }; }
 }
 const home = await get('/');
@@ -24,7 +24,7 @@ const pages = [
   ['/category/social', CHROME], ['/local/jiroft', CHROME], ['/local/sardouiyeh', IPHONE], ['/regions', CHROME], ['/categories', CHROME],
   ['/search?q=' + fa('جیرفت'), CHROME], ['/about', CHROME], ['/contact', IPHONE], ['/follow-up', CHROME], ['/news/zzzzzz-missing', CHROME],
   ...arts.map((a, i) => [a, i % 2 ? IPHONE : CHROME]), ...arts.slice(0, 3).map(a => [a, IPHONE, '*/*']),
-  ['/', GBOT, '*/*'], ['/all-news', GBOT, '*/*'], [arts[0] || '/', GBOT, '*/*'], ['/sitemap.xml', GBOT, '*/*'],
+  ['/', GBOT, '*/*'], ['/all-news', GBOT, '*/*'], [arts[0] || '/', GBOT, '*/*'], ['/regions', GBOT, '*/*'],
   ['/api/gemini/articles?summary=1', CHROME, 'application/json'], ['/api/gemini/config', CHROME, 'application/json']
 ];
 const results = [];
@@ -40,5 +40,5 @@ const fails = results.filter(x => x.cpuLimit || x.status >= 500 || x.status === 
 const browserGlass = results.filter(x => x.ua !== 'bot' && !x.path.startsWith('/api') && x.status === 200 && !x.path.endsWith('.xml'));
 console.log(JSON.stringify({ label, requests: results.length, status: by, cpuLimit1102: results.filter(x => x.cpuLimit).length, errors5xx: fails.length,
   p50ms: pct(0.5), p90ms: pct(0.9), maxms: ms[ms.length - 1], browserPagesGlass: browserGlass.filter(x => x.glass).length + '/' + browserGlass.length,
-  servedFromIndex: results.filter(x => x.index).length }));
+  servedFromIndex: results.filter(x => x.index).length, edgeCacheHits: results.filter(x => x.cache === 'hit').length, staleServed: results.filter(x => x.cache === 'stale').length }));
 for (const f of fails.slice(0, 12)) console.log('  FAIL', f.status, f.path, f.ua, f.cpuLimit ? '1102' : '', (f.err || '').slice(0, 80));
