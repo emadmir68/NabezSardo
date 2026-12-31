@@ -204,6 +204,8 @@
         for (const r of rows) { if (page.length === per) { pages.push(page); page = []; } page.push(r); }
       }
       if (page.length) pages.push(page);
+      // No page holds a single orphan line: borrow the previous page's last line.
+      for (let i = 1; i < pages.length; i++) if (pages[i].length === 1 && pages[i - 1].length >= 3) pages[i].unshift(pages[i - 1].pop());
       if (pages.length > 3) {
         pages.length = 3;
         const last = pages[2]; let tail = last[last.length - 1];

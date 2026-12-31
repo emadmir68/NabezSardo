@@ -80,3 +80,12 @@ test('desks resolve old ids, dates read the stored format, and the caption carri
   assert.ok(c.startsWith(title));assert.match(c,/https:\/\/nabzesardo\.ir\/news\/abc/);assert.match(c,/#نبض_ساردو/);assert.match(c,/#جیرفت/);
   assert.equal(M.fileBase({code:'abc/../x'}),'nabz-sardo-abc..x'.replace('..',''));
 });
+
+test('Reel summary pages never end on a single orphan line and skip teaser fragments cut with an ellipsis',()=>{
+  const long='این بازار هفتگی که با همت و تلاش اهالی روستا، دهیار و شوراها و با حمایت فرماندار جیرفت راه‌اندازی شده، علاوه بر عرضه انواع سبزی تازه، زمینه رونق مشاغل خانگی و حمایت از کسب‌وکارهای محلی، به‌ویژه برای زنان روستا را فراهم کرده است.';
+  const p=M.planReel({title,lead:'خلاصه کوتاه شده…',paragraphs:['جمله اول خبر است.',long]},measure);
+  const pages=p.scenes.filter(s=>s.kind==='summary');
+  assert.ok(pages.length>=1);
+  for(const s of pages.slice(1))assert.ok(s.rows.length>=2,JSON.stringify(s.rows));
+  assert.ok(pages.every(s=>s.rows.every(r=>!r.includes('خلاصه کوتاه'))));
+});
