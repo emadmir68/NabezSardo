@@ -77,7 +77,9 @@ test('worker: static reader pages skip the database snapshot; browser 404/410 us
   assert.match(w,/LUXE_STATIC_PAGES=new Set\(\["\/about","\/editorial-policy","\/contact","\/send-news","\/submit"\]\)/);
   assert.match(w,/if\(LUXE_STATIC_PAGES\.has\(route\)\)\{\s*config=await luxeStaticConfig\(\);\s*\}else\{\s*const snap=await getPublicSnapshot\(\);/);
   assert.match(w,/function luxeizeError\(request,p,res\)/);
-  assert.match(w,/return accept\.includes\("text\/html"\)&&!requiresSeoHtml/);
+  // Reader detection (text/html, or a real browser user agent sending */*) is in wantsReaderHtml; crawlers keep their HTML.
+  assert.match(w,/function wantsLuxeHtml\(request,p\)\{[\s\S]*?return wantsReaderHtml\(request\);/);
+  assert.match(w,/if\(requiresSeoHtml\(ua\)\)return false;\s*if\(accept\.includes\("text\/html"\)\)return true;/);
   assert.match(w,/if\(resolved\)return luxeizeError\(request,p,resolved\);/);
   assert.match(w,/errorLuxe\(503,/);
   // The production form handlers are untouched.

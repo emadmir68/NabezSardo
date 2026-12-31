@@ -17,7 +17,8 @@ import social from "../lib/social.js";
 import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
-import { renderLuxe, errorLuxe } from "./luxe/render.mjs";
+import { renderLuxe, errorLuxe, searchQueryOf } from "./luxe/render.mjs";
+import { refreshPublicIndex, loadPublicIndex, loadPublicArticle, storyGoneStatus, searchPublicIds, fullArticlesJson, readDerivedRow, resetPublicIndexMemo, KEYS as PUBLIC_INDEX_KEYS } from "./public-index.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
   const work=stateSerial.then(fn,fn);
@@ -350,7 +351,21 @@ function requiresSeoHtml(ua=""){
   // Real users and automated browsers must see the same premium React visual.
   // Search and social crawlers still receive the legacy server-rendered HTML
   // until the Gemini app provides equivalent per-article server-side metadata.
-  return /(bot|crawl|spider|slurp|bingpreview|facebookexternalhit|telegrambot|discordbot|preview|lighthouse|pagespeed|uptime|monitor|cloudflare-sync)/i.test(String(ua||""));
+  // "Cubot" is a phone brand, not a crawler.
+  return /(bot|crawl|spider|slurp|bingpreview|facebookexternalhit|telegrambot|discordbot|preview|lighthouse|pagespeed|uptime|monitor|cloudflare-sync)/i.test(String(ua||"").replace(/cubot/ig,"phone"));
+}
+// A real browser user agent (Safari/iPhone, Chrome, Firefox, in-app web views). Some iOS navigations and in-app
+// browsers send "Accept: */*" (or no Accept) instead of text/html; they are still readers, not crawlers.
+function realBrowserUa(ua=""){
+  const s=String(ua||"");
+  return /^Mozilla\/5\.0 \(/.test(s)&&/(?:AppleWebKit|Gecko\/|Firefox\/|Chrome\/|CriOS|FxiOS|Safari\/|Mobile\/)/.test(s)&&!requiresSeoHtml(s);
+}
+function wantsReaderHtml(request){
+  const accept=String(request.headers.get("accept")||"");
+  const ua=String(request.headers.get("user-agent")||"");
+  if(requiresSeoHtml(ua))return false;
+  if(accept.includes("text/html"))return true;
+  return realBrowserUa(ua)&&(!accept||/(?:^|,)\s*\*\/\*/.test(accept));
 }
 async function fastVisitorHash(request){
   const ua=String(request.headers.get("user-agent")||"");
@@ -689,6 +704,34 @@ async function handleFastPublic(request,url,pathname,ctx){
     pathname==="/"||pathname==="/all-news"||pathname==="/search"||pathname==="/about"||pathname==="/editorial-policy"||pathname==="/follow-up"||pathname==="/contact"||pathname==="/send-news"||
     /^\/local\/(sardouiyeh|jiroft|anbarabad|kahnuj|south-kerman)$/.test(pathname)||/^\/(?:n|news)\//.test(pathname)||/^\/category\//.test(pathname);
   if(!recognized)return null;
+  if(request.method==="GET"&&pathname.startsWith("/news/")){
+    // Cached crawler article HTML is checked against the small public index instead of the 1.5 MB snapshot.
+    const index=await publicIndexOrNull();
+    if(index){
+      const key=pathname.slice("/news/".length);
+      const id=index.byKey.get(key);
+      if(!id){
+        const gone=await storyGoneStatus(env.DB,key);
+        try{await caches.default.delete(fastArticleCacheKey(pathname));}catch{}
+        return new Response("خبر پیدا نشد.",{status:gone,headers:{...securityHeaders(),"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow, noarchive"}});
+      }
+      const cached=await fastArticleCacheGet(pathname);
+      if(cached){
+        if(ctx&&fastTrackablePath(pathname)&&!fastBot(request.headers.get("user-agent")||"")){
+          ctx.waitUntil(recordFastVisit(request,pathname,String(id)).catch(err=>console.error("fast-analytics",String(err?.message||err))));
+        }
+        return new Response(cached.body,{status:200,headers:{
+          ...securityHeaders(),
+          "content-type":"text/html; charset=utf-8",
+          "cache-control":"no-store, no-cache, must-revalidate",
+          "pragma":"no-cache",
+          "expires":"0",
+          "x-nabzesardo-runtime":"cloudflare-fast-public-v1",
+          "x-nabzesardo-article-cache":"hit"
+        }});
+      }
+    }
+  }
   const {db,publishedList}=await getPublicSnapshot();
   let body="",status=200,articleId="";
   if(pathname==="/")body=views.home(db);
@@ -764,6 +807,57 @@ async function handleFastPublic(request,url,pathname,ctx){
 }
 
 
+/* Crawler and plain-HTTP HTML (handleFastPublic, non-story pages) and the XML feeds/sitemaps rendered by the
+   Node app are built from the full snapshot. Serve them from the edge for 10 minutes, then keep serving the
+   stale copy (up to a day) while one background render per isolate replaces it, so a crawler burst or a deploy
+   never makes every request rebuild the snapshot. Query strings are part of the key. */
+const EDGE_SWR_FRESH_MS=600000,EDGE_SWR_MAX_STALE_MS=86400000;
+const edgeSwrRevalidating=new Map();
+function edgeSwrKey(kind,url){
+  return new Request("https://nabzesardo.ir/__edge_swr/"+kind+url.pathname+(url.search||""),{method:"GET"});
+}
+async function edgeSwr(kind,request,url,ctx,produce){
+  if(request.method!=="GET"&&request.method!=="HEAD")return produce();
+  let found=null;
+  try{found=await caches.default.match(edgeSwrKey(kind,url));}catch{}
+  const save=async res=>{
+    if(!res||res.status!==200)return;
+    const body=await res.clone().arrayBuffer();
+    const h=new Headers(res.headers);
+    h.set("x-nabzesardo-swr-at",String(Date.now()));
+    h.set("cache-control","public, max-age=86400");
+    h.delete("set-cookie");
+    try{await caches.default.put(edgeSwrKey(kind,url),new Response(body,{status:200,headers:h}));}catch{}
+  };
+  if(found){
+    const at=Number(found.headers.get("x-nabzesardo-swr-at")||0);
+    const age=Date.now()-at;
+    if(Number.isFinite(at)&&at>0&&age<EDGE_SWR_MAX_STALE_MS){
+      if(age>=EDGE_SWR_FRESH_MS){
+        const key=kind+url.pathname+url.search;
+        if(Date.now()-(edgeSwrRevalidating.get(key)||0)>30000){
+          edgeSwrRevalidating.set(key,Date.now());
+          if(edgeSwrRevalidating.size>500)edgeSwrRevalidating.clear();
+          const work=Promise.resolve().then(produce).then(save).catch(err=>console.error("edge-swr",kind,String(err?.message||err)));
+          if(ctx)ctx.waitUntil(work);
+        }
+      }
+      const h=new Headers(found.headers);
+      h.delete("x-nabzesardo-swr-at");
+      h.set("x-nabzesardo-edge-swr",age>=EDGE_SWR_FRESH_MS?"stale":"hit");
+      if(kind==="crawl")h.set("cache-control","no-store, no-cache, must-revalidate");
+      return new Response(request.method==="HEAD"?null:found.body,{status:200,headers:h});
+    }
+  }
+  const res=await produce();
+  if(res&&res.status===200&&request.method==="GET"){
+    const copy=res.clone();
+    if(ctx)ctx.waitUntil(save(copy));else await save(copy);
+  }
+  return res;
+}
+const EDGE_SWR_FEEDS=new Set(["/sitemap.xml","/news-sitemap.xml","/feed.xml","/robots.txt"]);
+
 // Vision Glass 2027 (src/luxe): server-rendered public pages for browsers (replaces the client-side SPA shell
 // for reader pages). Set PUBLIC_PRESENTATION="gemini" to roll back to the React shell instantly.
 function luxeEnabled(){return String(env.PUBLIC_PRESENTATION||"luxe")!=="gemini";}
@@ -775,8 +869,15 @@ function luxeArticles(snap){
    Uncached, steady browser traffic burns the Worker CPU allowance (error 1102).
    Edge-cache the rendered HTML per colo for a short TTL; analytics still record via waitUntil. */
 const LUXE_HTML_CACHE_TTL_MS=300000;
+/* Stale-while-revalidate: a copy older than the fresh window (or from an earlier deploy, or rendered before the
+   public index last changed) is still served at once, and one background render per isolate replaces it. The
+   key no longer contains the deploy version, so a deploy never starts every colo from an empty cache.
+   LUXE_CACHE_FORMAT changes only when cached HTML must never be reused (e.g. a markup contract change). */
+const LUXE_HTML_MAX_STALE_MS=86400000;
+const LUXE_CACHE_FORMAT="luxe2";
+const luxeRevalidating=new Map();
 function luxeCacheKey(url){
-  const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-luxe1");
+  const ver=LUXE_CACHE_FORMAT;
   const q=new URLSearchParams(url.searchParams);
   for(const key of [...q.keys()]){
     if(key==="__cv"||/^(utm_.*|fbclid|gclid|igshid|mc_cid|mc_eid)$/i.test(key))q.delete(key);
@@ -785,31 +886,70 @@ function luxeCacheKey(url){
   const qs=q.toString();
   return new Request("https://nabzesardo.ir/__edge_luxe"+url.pathname+"?"+(qs?qs+"&":"")+"__cv="+ver,{method:"GET"});
 }
-async function luxeCacheGet(url){
+function luxeBuildVersion(){return String(env.CLOUDFLARE_ASSET_VERSION||"v14");}
+async function luxeCacheLookup(url){
   try{
     const hit=await caches.default.match(luxeCacheKey(url));
     if(hit){
       const age=Number(hit.headers.get("x-nabzesardo-luxe-cache-age")||0);
-      if(Number.isFinite(age)&&Date.now()-age<LUXE_HTML_CACHE_TTL_MS)return hit;
+      if(!Number.isFinite(age)||Date.now()-age>=LUXE_HTML_MAX_STALE_MS)return null;
+      const sameBuild=String(hit.headers.get("x-nabzesardo-luxe-build")||"")===luxeBuildVersion();
+      return {hit,age:Date.now()-age,fresh:sameBuild&&Date.now()-age<LUXE_HTML_CACHE_TTL_MS,listHash:String(hit.headers.get("x-nabzesardo-luxe-list")||"")};
     }
   }catch{}
   return null;
 }
-async function luxeCachePut(url,html,status,articleId){
+async function luxeCacheGet(url){
+  const found=await luxeCacheLookup(url);
+  return found&&found.fresh?found.hit:null;
+}
+async function luxeCachePut(url,html,status,articleId,listHash=""){
   try{
     await caches.default.put(luxeCacheKey(url),new Response(html,{status,headers:{
       "content-type":"text/html; charset=utf-8",
-      "cache-control":"public, max-age=300",
+      "cache-control":"public, max-age=86400",
       "x-nabzesardo-luxe-cache-age":String(Date.now()),
+      "x-nabzesardo-luxe-build":luxeBuildVersion(),
+      "x-nabzesardo-luxe-list":String(listHash||""),
       "x-nabzesardo-luxe-article":String(articleId||"")
     }}));
   }catch{}
 }
+// The public index when one is ready (small rows, no 1.5 MB snapshot), else null.
+async function publicIndexOrNull(){
+  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!env.DB)return null;
+  try{return await loadPublicIndex(env.DB);}catch(err){console.error("public-index-load",String(err?.message||err));return null;}
+}
+function luxeRevalidate(request,url,p,ctx){
+  const key=url.pathname+"?"+url.search;
+  const last=luxeRevalidating.get(key)||0;
+  if(Date.now()-last<30000)return;
+  luxeRevalidating.set(key,Date.now());
+  if(luxeRevalidating.size>500)luxeRevalidating.clear();
+  const work=(async()=>{
+    const out=await renderLuxePage(url,p);
+    if(out&&out.status===200)await luxeCachePut(url,out.html,out.status,out.articleId,out.listHash);
+  })().catch(err=>console.error("luxe-revalidate",String(err?.message||err)));
+  if(ctx)ctx.waitUntil(work);
+}
 async function serveLuxeCached(request,url,p,ctx){
   if(url.searchParams.has("studio")||p==="/studio"||p==="/admin/login")return null;
-  const hit=await luxeCacheGet(url);
-  if(!hit)return null;
+  const found=await luxeCacheLookup(url);
+  if(!found)return null;
+  const hit=found.hit;
   const articleId=String(hit.headers.get("x-nabzesardo-luxe-article")||"");
+  let fresh=found.fresh;
+  const index=await publicIndexOrNull();
+  if(index){
+    // A story taken down after this copy was made is never served from the cache.
+    const m=p.match(/^\/(?:news|n)\/(.+)$/);
+    if(m&&!index.byKey.has(m[1])){try{await caches.default.delete(luxeCacheKey(url));}catch{}return null;}
+    if(found.listHash&&found.listHash!==index.meta.listHash)fresh=false;
+  }else if(!fresh&&/^\/(?:news|n)\//.test(p)){
+    // Without the index, keep the previous rule for stories: only a fresh copy is served.
+    return null;
+  }
+  if(!fresh)luxeRevalidate(request,url,p,ctx);
   if(ctx&&fastTrackablePath(p)&&!fastBot(request.headers.get("user-agent")||"")){
     ctx.waitUntil(recordFastVisit(request,p,articleId).catch(err=>console.error("luxe-analytics",String(err?.message||err))));
   }
@@ -818,7 +958,7 @@ async function serveLuxeCached(request,url,p,ctx){
     "content-type":"text/html; charset=utf-8",
     "cache-control":"no-store",
     "x-nabzesardo-presentation":"vision-glass-2027",
-    "x-nabzesardo-luxe-cache":"hit"
+    "x-nabzesardo-luxe-cache":fresh?"hit":"stale"
   }});
 }
 // Reader pages with no news content (about, policy, forms) render without the 1.5 MB database snapshot:
@@ -832,11 +972,80 @@ async function luxeStaticConfig(){
     if(publicDbCache.db&&Date.now()-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return JSON.parse(getCachedConfigJson(publicDbCache));
     const hit=await fastGeminiApiGet("/api/gemini/config");
     if(hit)return JSON.parse(await hit.text());
+    if(String(env.PUBLIC_INDEX_DISABLED||"")!=="1"&&env.DB){
+      const row=await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.config);
+      if(row)return JSON.parse(row);
+    }
   }catch{}
   return {};
 }
+// Renders one Vision Glass reader page from the public index (no snapshot): {status,html,articleId,listHash},
+// null for an unknown route/story, or undefined when no index is ready (callers then use the snapshot path).
+async function luxeFromIndex(url,p){
+  const route=luxeRoute(p);
+  if(LUXE_STATIC_PAGES.has(route))return undefined;
+  const index=await publicIndexOrNull();
+  if(!index)return undefined;
+  let article=null,articleId="",followups=[],searchMatches;
+  const m=p.match(/^\/(?:news|n)\/(.+)$/);
+  if(m){
+    article=await loadPublicArticle(env.DB,index,m[1]);
+    if(!article)return {status:await storyGoneStatus(env.DB,m[1]),html:"",articleId:"",listHash:index.meta.listHash};
+    articleId=String(article.id);
+  }
+  if(LUXE_FOLLOWUP_PAGES.has(route)){
+    const row=await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.followups);
+    try{followups=JSON.parse(row||"{}").followups||[];}catch{followups=[];}
+  }
+  if(route==="/search")searchMatches=await searchPublicIds(env.DB,searchQueryOf(url.searchParams.get("q")||""));
+  const out=renderLuxe(p,url.searchParams,{articles:index.articles,article,followups,searchMatches,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
+  if(!out)return null;
+  return {status:out.status,html:out.html,articleId,listHash:index.meta.listHash};
+}
+// Fresh render for the background revalidation: index first, the snapshot only when no index is ready.
+async function renderLuxePage(url,p){
+  const viaIndex=await luxeFromIndex(url,p);
+  if(viaIndex!==undefined)return viaIndex&&viaIndex.html?viaIndex:null;
+  const route=luxeRoute(p);
+  let config={},followups=[],articles=[],article=null,articleId="";
+  if(LUXE_STATIC_PAGES.has(route))config=await luxeStaticConfig();
+  else{
+    const snap=await getPublicSnapshot();
+    articles=luxeArticles(snap);
+    if(LUXE_FOLLOWUP_PAGES.has(route))followups=JSON.parse(getCachedFollowupsJson(snap)).followups||[];
+    const m=p.match(/^\/(?:news|n)\/(.+)$/);
+    if(m){
+      const raw=snap.articleByKey.get(m[1]);
+      if(!raw)return null;
+      articleId=String(raw.id);
+      article=articles.find(x=>String(x.id)===articleId)||null;
+    }
+  }
+  const out=renderLuxe(p,url.searchParams,{articles,article,config,followups,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
+  return out?{status:out.status,html:out.html,articleId,listHash:""}:null;
+}
+function luxeHtmlResponse(request,out,extra={}){
+  return new Response(request.method==="HEAD"?null:out.html,{status:out.status,headers:{
+    ...securityHeaders(),
+    "content-type":"text/html; charset=utf-8",
+    "cache-control":"no-store",
+    "x-nabzesardo-presentation":"vision-glass-2027",
+    ...extra
+  }});
+}
 async function handleLuxePublic(request,url,p,ctx){
   if(url.searchParams.has("studio")||p==="/studio"||p==="/admin/login")return null;
+  const viaIndex=await luxeFromIndex(url,p);
+  if(viaIndex===null)return null;
+  if(viaIndex!==undefined){
+    if(viaIndex.status!==200)return luxeErrorResponse(request,viaIndex.status);
+    if(ctx)ctx.waitUntil(luxeCachePut(url,viaIndex.html,200,viaIndex.articleId,viaIndex.listHash));
+    else await luxeCachePut(url,viaIndex.html,200,viaIndex.articleId,viaIndex.listHash);
+    if(ctx&&fastTrackablePath(p)&&!fastBot(request.headers.get("user-agent")||"")){
+      ctx.waitUntil(recordFastVisit(request,p,viaIndex.articleId).catch(err=>console.error("luxe-analytics",String(err?.message||err))));
+    }
+    return luxeHtmlResponse(request,viaIndex,{"x-nabzesardo-public-index":"1"});
+  }
   const route=luxeRoute(p);
   let articles=[],article=null,articleId="",config={},followups=[];
   if(LUXE_STATIC_PAGES.has(route)){
@@ -874,8 +1083,7 @@ async function handleLuxePublic(request,url,p,ctx){
 function wantsLuxeHtml(request,p){
   if(!luxeEnabled()||(request.method!=="GET"&&request.method!=="HEAD"))return false;
   if(/^\/(?:api|admin|uploads|assets|fonts|src|__)/.test(p)||p==="/studio"||/\.(?:xml|txt|json|png|jpe?g|webp|gif|svg|ico|css|js|woff2?|mp4|webm|zip|pdf)$/i.test(p))return false;
-  const accept=String(request.headers.get("accept")||"");
-  return accept.includes("text/html")&&!requiresSeoHtml(String(request.headers.get("user-agent")||""));
+  return wantsReaderHtml(request);
 }
 function luxeErrorResponse(request,status){
   let html;
@@ -2282,10 +2490,32 @@ async function handleAppSerial(request) {
   return response;
 }
 
+// Derived public index (src/public-index.mjs): rebuilt from the 'db' row by the scheduled refresh, incrementally
+// and in bounded chunks. It only writes pub:v1:* rows; the editorial document is never modified.
+async function runPublicIndexRefresh({force=false}={}){
+  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!env.DB)return {ok:false,reason:"disabled"};
+  try{
+    await ensureSchema();
+    const artNames=await publishedArt(env.DB).catch(()=>new Set());
+    const out=await refreshPublicIndex({DB:env.DB,artNames,turnstileKey:String(env.TURNSTILE_SITE_KEY||""),force});
+    if(out&&!out.skipped){
+      resetPublicIndexMemo();
+      console.log("public-index",JSON.stringify(out.stats||out.reason||{}),out.meta?.complete?"complete":"partial");
+    }
+    return out;
+  }catch(err){
+    console.error("public-index-refresh",String(err?.stack||err?.message||err).slice(0,400));
+    return {ok:false,error:String(err?.message||err)};
+  }
+}
+
 async function renderMissingNewsArt(){
   if(!env.AI || String(env.DISABLE_EDITORIAL_ART||"")==="1")return;
-  const snap=await getPublicSnapshot();
-  const articles=snap.publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
+  // Newest 60 public stories as summaries: from the public index when ready (no snapshot), else the snapshot.
+  const index=await publicIndexOrNull();
+  const articles=index
+    ?index.articles.slice(0,60).map(a=>{const x={};for(const k of Object.keys(a))if(k[0]!=="_"&&k!=="illustrationUrl")x[k]=a[k];x.body={fa:[],en:[]};return x;})
+    :(await getPublicSnapshot()).publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
   const created=await generateOne({db:env.DB,ai:env.AI,articles,save:putMedia});
   if(created){
     resetPublicDbCache();
@@ -2293,8 +2523,38 @@ async function renderMissingNewsArt(){
   }
 }
 
+/* Free-plan CPU: most one-minute ticks have nothing to do (no monitor source due, nothing scheduled, nothing to
+   distribute), yet the full path hydrates and parses the 2.3 MB document several times and loads the Node app,
+   which exceeds the CPU limit on every run. D1 answers these three questions with json_extract/json_each on its
+   side; the Worker parses only the small monitor state. Any doubt or error runs the full, unchanged path. */
+async function maintenancePrecheck(){
+  try{
+    const row=await env.DB.prepare(
+      "SELECT json_extract(value,'$.newsMonitor.monitorRecoveryVersion') AS mrv, json_type(value,'$.categories') AS ct,"+
+      " json_extract(value,'$.newsMonitor.regionalCadenceVersion') AS rcv, json_extract(value,'$.newsMonitor.settings') AS settings,"+
+      " json_extract(value,'$.newsMonitor.sources') AS sources,"+
+      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'') AS scheduled,"+
+      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE COALESCE(json_extract(j.value,'$.distributionRequest'),'') NOT IN ('',0) AND json_extract(j.value,'$.distributionCompletedRequest') IS NOT json_extract(j.value,'$.distributionRequest')) AS distribution"+
+      " FROM app_state WHERE key='db'"
+    ).first();
+    if(!row)return {monitorIdle:false,scheduled:true,distributionIdle:false};
+    const parse=v=>{if(v===null||v===undefined)return v;try{return JSON.parse(v);}catch{return undefined;}};
+    const nm={monitorRecoveryVersion:row.mrv,regionalCadenceVersion:row.rcv,settings:parse(row.settings),sources:parse(row.sources)};
+    const reason=nm.settings===undefined||nm.sources===undefined?"":newsMonitor.idleReason({newsMonitor:nm,categoriesIsArray:row.ct==="array"},Date.now());
+    let jobs=1;
+    try{
+      const j=await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_jobs WHERE status='pending' OR (status='running' AND updated_at<?)").bind(Date.now()-10*60*1000).first();
+      jobs=Number(j?.n||0);
+    }catch{jobs=1;}
+    return {monitorIdle:Boolean(reason),reason,scheduled:Number(row.scheduled||0)>0,distributionIdle:Number(row.distribution||0)===0&&jobs===0};
+  }catch(err){
+    console.error("maintenance-precheck",String(err?.message||err).slice(0,200));
+    return {monitorIdle:false,scheduled:true,distributionIdle:false};
+  }
+}
 async function runBackgroundMaintenance(){
-  await withLocalState(async()=>{
+  const pre=String(env.MAINTENANCE_PRECHECK_DISABLED||"")==="1"?{monitorIdle:false,scheduled:true,distributionIdle:false}:await maintenancePrecheck();
+  if(!pre.monitorIdle||pre.scheduled)await withLocalState(async()=>{
     let before=await hydrateState({includeBackups:false});
     await ensureAppServer();
     const input=JSON.parse(before.dbText||"null");
@@ -2334,7 +2594,7 @@ async function runBackgroundMaintenance(){
     const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
     if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
   });
-  try{await suppressPendingAutomaticPublications();await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
+  try{await suppressPendingAutomaticPublications();if(!pre.distributionIdle)await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
   if(isPrimary()){
     // Stagger non-urgent work. Keep scheduled publication and delivery on every tick.
     const slot=Math.floor(Date.now()/60000)%5;
@@ -2389,6 +2649,10 @@ export default {
         storage: arvanConfig() ? "arvan" : "d1",
         time: new Date().toISOString()
       });
+    }
+    if (p === "/__index/refresh" && request.method === "POST") {
+      if (!isAuthorizedMigration(request)) return new Response("Not found", { status: 404, headers: securityHeaders() });
+      return Response.json(await runPublicIndexRefresh({ force: url.searchParams.get("force") === "1" }), { headers: { "cache-control": "no-store" } });
     }
     if (p === "/__migration" && request.method === "GET") return migrationPage();
     if (p === "/__migration/import" && request.method === "POST") return importBackup(request);
@@ -2487,8 +2751,16 @@ export default {
           'x-nabzesardo-api-cache':'hit'
         });
       }
-      const snap=await getPublicSnapshot();
-      const payload=summary?getCachedSummaryJson(snap):getCachedFullArticlesJson(snap);
+      const apiIndex=await publicIndexOrNull();
+      let payload=null;
+      if(apiIndex){
+        try{payload=summary?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.summary):await fullArticlesJson(env.DB,apiIndex);}
+        catch(err){console.error("public-index-api",String(err?.message||err));payload=null;}
+      }
+      if(!payload){
+        const snap=await getPublicSnapshot();
+        payload=summary?getCachedSummaryJson(snap):getCachedFullArticlesJson(snap);
+      }
       if(ctx)ctx.waitUntil(fastGeminiApiPut(cacheKey,payload,{'x-nabzesardo-editorial':'verified-live-d1'}));
       else await fastGeminiApiPut(cacheKey,payload,{'x-nabzesardo-editorial':'verified-live-d1'});
       return jsonStringResponse(payload,{
@@ -2499,6 +2771,12 @@ export default {
     if(isPrimary()&&p==='/api/gemini/article'&&request.method==='GET'){
       await ensurePrimaryHousekeeping();
       const key=String(url.searchParams.get('slug')||url.searchParams.get('key')||url.searchParams.get('id')||'').trim().slice(0,200);
+      const apiIndex=await publicIndexOrNull();
+      if(apiIndex){
+        const story=await loadPublicArticle(env.DB,apiIndex,key);
+        if(!story)return Response.json({ok:false,error:'not-found'},{status:404,headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,article:story,source:'cloudflare-d1'},{headers:{'cache-control':'private,no-store','x-nabzesardo-editorial':'verified-live-d1'}});
+      }
       const snap=await getPublicSnapshot();
       const found=snap.articleByKey.get(key);
       if(!found)return Response.json({ok:false,error:'not-found'},{status:404,headers:{'cache-control':'no-store'}});
@@ -2510,8 +2788,8 @@ export default {
       await ensurePrimaryHousekeeping();
       const cached=await fastGeminiApiGet('/api/gemini/followups');
       if(cached)return jsonStringResponse(await cached.text(),{'cache-control':'private,no-store','x-nabzesardo-api-cache':'hit'});
-      const snap=await getPublicSnapshot();
-      const payload=getCachedFollowupsJson(snap);
+      const derived=(await publicIndexOrNull())?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.followups):null;
+      const payload=derived||getCachedFollowupsJson(await getPublicSnapshot());
       if(ctx)ctx.waitUntil(fastGeminiApiPut('/api/gemini/followups',payload));
       else await fastGeminiApiPut('/api/gemini/followups',payload);
       return jsonStringResponse(payload,{'cache-control':'private,no-store'});
@@ -2520,8 +2798,8 @@ export default {
       await ensurePrimaryHousekeeping();
       const cached=await fastGeminiApiGet('/api/gemini/config');
       if(cached)return jsonStringResponse(await cached.text(),{'cache-control':'private,no-store','x-nabzesardo-api-cache':'hit'});
-      const snap=await getPublicSnapshot();
-      const payload=getCachedConfigJson(snap);
+      const derived=(await publicIndexOrNull())?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.config):null;
+      const payload=derived||getCachedConfigJson(await getPublicSnapshot());
       if(ctx)ctx.waitUntil(fastGeminiApiPut('/api/gemini/config',payload));
       else await fastGeminiApiPut('/api/gemini/config',payload);
       return jsonStringResponse(payload,{'cache-control':'private,no-store'});
@@ -2529,8 +2807,8 @@ export default {
     if(isPrimary()&&p==='/api/gemini/view'&&request.method==='GET'){
       await ensurePrimaryHousekeeping();
       const key=String(url.searchParams.get('slug')||'').slice(0,200);
-      const snap=await getPublicSnapshot();
-      const article=snap.articleByKey.get(key);
+      const viewIndex=await publicIndexOrNull();
+      const article=viewIndex?viewIndex.byId.get(String(viewIndex.byKey.get(key)||'')):(await getPublicSnapshot()).articleByKey.get(key);
       if(!article)return new Response(null,{status:404});
       if(ctx)ctx.waitUntil(recordFastVisit(request,'/news/'+encodeURIComponent(article.slug||key),String(article.id)).catch(()=>{}));
       return new Response(null,{status:204,headers:{'cache-control':'no-store'}});
@@ -2545,7 +2823,7 @@ export default {
       const geminiLocal=/^\/(?:local|region)\/[a-z0-9-]+$/i.test(p);
       const geminiPage=p==='/'||p==='/all-news'||p==='/send-news'||p==='/search'||p==='/about'||p==='/contact'||p==='/editorial-policy'||p==='/follow-up'||p==='/regions'||p==='/categories'||p==='/desks'||p==='/archive'||p==='/submit'||p==='/studio'||p==='/admin/login'||
         p.startsWith('/news/')||p.startsWith('/n/')||geminiCategory||geminiLocal;
-      const browserPage=request.method==='GET'&&geminiPage&&accept.includes('text/html')&&!requiresSeoHtml(ua);
+      const browserPage=request.method==='GET'&&geminiPage&&wantsReaderHtml(request);
       // Only a vetted, versioned public HTML hit can skip the D1 setup check.
       if(browserPage&&luxeEnabled()){
         const hit=await serveLuxeCached(request,url,p,ctx);
@@ -2556,7 +2834,8 @@ export default {
         // A removed or blocked article must not receive a successful SPA shell.
         // Older short-code aliases are resolved by the existing server route.
         const articleRoute=p.match(/^\/(?:news|n)\/(.+)$/);
-        if(articleRoute){
+        const readerIndex=luxeEnabled()?await publicIndexOrNull():null;
+        if(articleRoute&&!readerIndex){
           const snap=await getPublicSnapshot();
           if(!snap.articleByKey.has(articleRoute[1])){
             const resolved=await handleFastPublic(request,url,p,ctx);
@@ -2597,8 +2876,12 @@ export default {
         return fastHtml(url.searchParams.get('gemini')==='1'
           ?form.replace('action="/admin/login"','action="/admin/login?gemini=1"'):form);
       }
-      const fastPublic=await handleFastPublic(request,url,p,ctx);
+      const crawlerListPage=request.method==='GET'&&!/^\/(?:n|news)\//.test(p)&&(p==='/'||p==='/all-news'||p==='/search'||p==='/about'||p==='/editorial-policy'||p==='/follow-up'||p==='/contact'||p==='/send-news'||/^\/local\/[a-z-]+$/.test(p)||/^\/category\/[a-z0-9-]+$/i.test(p));
+      const fastPublic=crawlerListPage
+        ?await edgeSwr('crawl',request,url,ctx,()=>handleFastPublic(request,url,p,null))
+        :await handleFastPublic(request,url,p,ctx);
       if(fastPublic)return luxeizeError(request,p,fastPublic);
+      if(EDGE_SWR_FEEDS.has(p)&&request.method==='GET')return await edgeSwr('feed',request,url,ctx,()=>handleApp(request));
       return luxeizeError(request,p,await handleApp(request));
     }
 
@@ -2633,15 +2916,24 @@ export default {
     if (!isPrimary() && String(env.PREVIEW_READONLY || "") === "1") {
       return;
     }
+    // A performance preview runs only the public-index refresh (no intake, publication or distribution).
+    if(String(env.PUBLIC_INDEX_ONLY_CRON||"")==="1"){
+      await runPublicIndexRefresh();
+      return;
+    }
     if(env.BACKGROUND_QUEUE){
       await env.BACKGROUND_QUEUE.send({
         type:"scheduled-maintenance",
         scheduledTime:Number(controller?.scheduledTime||Date.now()),
         cron:String(controller?.cron||"")
       });
+      // The cron invocation itself only enqueues the newsroom maintenance (which runs in the queue consumer),
+      // so it has its own CPU budget for the small derived-index refresh.
+      await runPublicIndexRefresh();
       return;
     }
     await runBackgroundMaintenance();
+    await runPublicIndexRefresh();
   },
 
   async queue(batch) {

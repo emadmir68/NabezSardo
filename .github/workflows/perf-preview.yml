@@ -1,0 +1,175 @@
+name: Free-plan CPU — isolated performance preview and load test
+
+# Measures the production Worker code (src/worker.js, wrapped by src/perf-preview-worker.mjs) on its own
+# workers.dev Worker "nabzesardo-perf-preview", bound to its own D1 database "nabzesardo-perf-preview-db".
+# Production is only READ: one SELECT of the editorial document and view counts, and a passive `wrangler tail`.
+# Nothing is written to the production D1, routes, queues or cron; no Telegram/Rubika/WhatsApp, AI or Arvan
+# binding or secret exists on the preview. Contacts and citizen reports are stripped from the preview copy.
+# Logs print timings and counts only (this repository is public).
+on:
+  push:
+    branches: ['perf/**']
+    paths-ignore:
+      - cloudflare-deploy-status.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-perf-preview
+  cancel-in-progress: false
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER_NAME: nabzesardo-perf-preview
+      PREVIEW_DB: nabzesardo-perf-preview-db
+      PROD_DB: nabzesardo-cloudflare-db
+      WR: npx wrangler
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests (deployment gate)
+        run: npm test
+
+      - name: Resolve workers.dev hostname and a one-off refresh token
+        run: |
+          set -euo pipefail
+          SUB=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          test -n "$SUB"
+          echo "PREVIEW_URL=https://$WORKER_NAME.$SUB.workers.dev" >> "$GITHUB_ENV"
+          TOKEN=$(openssl rand -hex 24); echo "::add-mask::$TOKEN"; echo "REFRESH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Read production data (read-only SELECT) and strip private records
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/perf
+          $WR d1 execute "$PROD_DB" --remote --json --command "SELECT value FROM app_state WHERE key='db'" > /tmp/perf/db-select.json 2>/dev/null
+          $WR d1 execute "$PROD_DB" --remote --json --command "SELECT article_id,views FROM article_view_counts" > /tmp/perf/views-select.json 2>/dev/null || echo '[{"results":[]}]' > /tmp/perf/views-select.json
+          node -e '
+            const fs=require("fs");
+            const v=JSON.parse(fs.readFileSync("/tmp/perf/db-select.json","utf8"))[0].results[0].value;
+            const db=JSON.parse(v);
+            const before=Buffer.byteLength(v);
+            db.contacts=[];db.citizens=[];
+            const out=JSON.stringify(db);
+            fs.writeFileSync("/tmp/perf/db.json",out);
+            const rows=JSON.parse(fs.readFileSync("/tmp/perf/views-select.json","utf8"))[0].results||[];
+            const q=s=>"\x27"+String(s).replace(/\x27/g,"\x27\x27")+"\x27";
+            const lines=[];for(let i=0;i<rows.length;i+=200)lines.push("INSERT OR REPLACE INTO article_view_counts(article_id,views,updated_at) VALUES "+rows.slice(i,i+200).map(r=>"("+q(r.article_id)+","+Number(r.views||0)+",datetime(\x27now\x27))").join(",")+";");
+            fs.writeFileSync("/tmp/perf/views.sql",lines.join("\n")+"\n");
+            console.log(JSON.stringify({productionDocumentBytes:before,previewDocumentBytes:Buffer.byteLength(out),stories:db.articles.length,published:db.articles.filter(a=>a.status==="published").length,viewRows:rows.length}));
+          '
+          rm -f /tmp/perf/db-select.json
+
+      - name: CPU microbenchmark on the real document (Node, this runner)
+        run: DB=/tmp/perf/db.json node scripts/perf/bench.mjs | tee -a /tmp/perf/summary.txt
+
+      - name: Prepare the preview D1 copy
+        run: |
+          set -euo pipefail
+          ID=$($WR d1 list --json 2>/dev/null | jq -r --arg n "$PREVIEW_DB" '.[] | select(.name==$n) | .uuid' | head -1)
+          if [ -z "$ID" ]; then $WR d1 create "$PREVIEW_DB" >/dev/null; ID=$($WR d1 list --json 2>/dev/null | jq -r --arg n "$PREVIEW_DB" '.[] | select(.name==$n) | .uuid' | head -1); fi
+          test -n "$ID"; echo "PREVIEW_DB_ID=$ID" >> "$GITHUB_ENV"
+          $WR d1 execute "$PREVIEW_DB" --remote --file cloudflare/schema.sql >/dev/null
+          $WR d1 execute "$PREVIEW_DB" --remote --command "CREATE TABLE IF NOT EXISTS article_view_counts(article_id TEXT PRIMARY KEY,views INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL); DELETE FROM app_state; DELETE FROM article_view_counts; INSERT INTO app_state(key,value) VALUES('cutover_backup_created','1'),('privacy_cleanup_v1','1'),('live_nonnews_cleanup_v15','1');" >/dev/null
+          node scripts/d1-seed-sql.cjs db /tmp/perf/db.json /tmp/perf/seed.sql
+          $WR d1 execute "$PREVIEW_DB" --remote --file /tmp/perf/seed.sql >/dev/null
+          if [ -s /tmp/perf/views.sql ]; then $WR d1 execute "$PREVIEW_DB" --remote --file /tmp/perf/views.sql >/dev/null; fi
+          $WR d1 execute "$PREVIEW_DB" --remote --json --command "SELECT key,length(value) AS n FROM app_state ORDER BY key" 2>/dev/null | jq -c '.[0].results'
+
+      - name: Write preview configs (base = cloudflare-migration, candidate = this commit)
+        run: |
+          set -euo pipefail
+          write_cfg() { # $1 out file, $2 dir, $3 extra vars json, $4 triggers json
+            cat > "$1" <<EOF
+          {
+            "name": "$WORKER_NAME",
+            "main": "$2/src/perf-preview-worker.mjs",
+            "compatibility_date": "2026-09-21",
+            "workers_dev": true,
+            "preview_urls": false,
+            "assets": { "directory": "$2/public", "binding": "ASSETS", "run_worker_first": true },
+            "vars": { "CLOUDFLARE_WORKER": "1", "DATA_DIR": "/tmp/nabzesardo", "NODE_ENV": "production", "PUBLIC_BASE_URL": "https://nabzesardo.ir",
+                      "CLOUDFLARE_PRIMARY": "1", "CUTOVER_MODE": "cloudflare-only", "PUBLIC_PRESENTATION": "luxe", "CLOUDFLARE_ASSET_VERSION": "perf-$GITHUB_SHA" $3 },
+            "d1_databases": [ { "binding": "DB", "database_name": "$PREVIEW_DB", "database_id": "$PREVIEW_DB_ID" } ],
+            "triggers": { "crons": $4 }
+          }
+          EOF
+          }
+          git worktree add /tmp/base origin/cloudflare-migration >/dev/null
+          (cd /tmp/base && npm ci --no-audit --no-fund >/dev/null)
+          cp src/perf-preview-worker.mjs /tmp/base/src/perf-preview-worker.mjs
+          write_cfg /tmp/perf/wrangler.base.jsonc /tmp/base "" "[]"
+          write_cfg /tmp/perf/wrangler.candidate.jsonc "$GITHUB_WORKSPACE" ', "PUBLIC_INDEX_ONLY_CRON": "1"' '["*/1 * * * *"]'
+          echo "base: $(git -C /tmp/base rev-parse --short HEAD)  candidate: $(git rev-parse --short HEAD)" | tee -a /tmp/perf/summary.txt
+
+      - name: "Phase A: base code (cloudflare-migration) cold + warm"
+        run: |
+          set -euo pipefail
+          (cd /tmp/base && $WR deploy --config /tmp/perf/wrangler.base.jsonc >/dev/null)
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 3; done
+          ($WR tail "$WORKER_NAME" --format json > /tmp/perf/tail-A.json 2>/dev/null &) ; sleep 8
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "A base cold" 1 4 | tee -a /tmp/perf/summary.txt
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "A base warm" 1 4 | tee -a /tmp/perf/summary.txt
+          sleep 10; pkill -f "wrangler.*tail" || true; sleep 1
+          node scripts/perf/tail-summary.mjs /tmp/perf/tail-A.json "A base tail" | tee -a /tmp/perf/summary.txt
+
+      - name: "Phase B: candidate deployed, index not built yet (fallback path)"
+        run: |
+          set -euo pipefail
+          $WR d1 execute "$PREVIEW_DB" --remote --command "DELETE FROM app_state WHERE key LIKE 'pub:v1:%'" >/dev/null
+          $WR deploy --config /tmp/perf/wrangler.candidate.jsonc >/dev/null
+          printf '%s' "$REFRESH_TOKEN" | $WR secret put MIGRATION_TOKEN --name "$WORKER_NAME" >/dev/null
+          sleep 5
+          ($WR tail "$WORKER_NAME" --format json > /tmp/perf/tail-B.json 2>/dev/null &) ; sleep 8
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "B candidate, no index yet" 1 4 | tee -a /tmp/perf/summary.txt
+          # Build the index through the authorised refresh route (each call is its own request/CPU budget).
+          for i in $(seq 1 40); do
+            r=$(curl -s -X POST -H "authorization: Bearer $REFRESH_TOKEN" "$PREVIEW_URL/__index/refresh?force=1" || true)
+            echo "refresh $i: $(echo "$r" | jq -c '{ok,skipped,complete:.meta.complete,ready:.meta.ready,count:.meta.count,stats}' 2>/dev/null || echo "$r" | head -c 200)"
+            if echo "$r" | jq -e '.meta.complete==true' >/dev/null 2>&1; then break; fi
+            sleep 2
+          done | tee -a /tmp/perf/summary.txt
+          sleep 10; pkill -f "wrangler.*tail" || true; sleep 1
+          node scripts/perf/tail-summary.mjs /tmp/perf/tail-B.json "B fallback + index build tail" | tee -a /tmp/perf/summary.txt
+
+      - name: "Phase C: candidate with index, fresh deploy (cold) + warm, then a cron tick"
+        run: |
+          set -euo pipefail
+          $WR deploy --config /tmp/perf/wrangler.candidate.jsonc >/dev/null
+          sleep 5
+          ($WR tail "$WORKER_NAME" --format json > /tmp/perf/tail-C.json 2>/dev/null &) ; sleep 8
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate cold" 1 4 | tee -a /tmp/perf/summary.txt
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate warm" 1 4 | tee -a /tmp/perf/summary.txt
+          node scripts/perf/loadtest.mjs "$PREVIEW_URL" "C candidate burst x2 conc 8" 2 8 | tee -a /tmp/perf/summary.txt
+          # Cron triggers can take a minute or two to register after a deploy; wait for at least one tick.
+          sleep 150; pkill -f "wrangler.*tail" || true; sleep 1
+          node scripts/perf/tail-summary.mjs /tmp/perf/tail-C.json "C candidate tail (incl. cron)" | tee -a /tmp/perf/summary.txt
+
+      - name: "Production: passive tail for 90 s (observation only, no requests sent)"
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          ($WR tail nabzesardo-cloudflare --format json > /tmp/perf/tail-prod.json 2>/dev/null &) ; sleep 90
+          pkill -f "wrangler.*tail" || true; sleep 1
+          node scripts/perf/tail-summary.mjs /tmp/perf/tail-prod.json "production passive tail" | tee -a /tmp/perf/summary.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          echo '### Free-plan CPU preview' >> "$GITHUB_STEP_SUMMARY"
+          echo "Preview: $PREVIEW_URL (noindex, read-only copy)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; cat /tmp/perf/summary.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          rm -f /tmp/perf/db.json /tmp/perf/seed.sql /tmp/perf/views.sql /tmp/perf/views-select.json

@@ -373,7 +373,10 @@ function regionPage(ctx, r, params) {
 function searchPage(ctx, params) {
   const raw = String(params.q || '').slice(0, 120);
   const q = normalizeForSearch(raw);
-  const items = q ? ctx.latest.filter(a => normalizeForSearch(fa(a.title) + ' ' + fa(a.deck) + ' ' + (Array.isArray(a.body?.fa) ? a.body.fa.join(' ') : '')).includes(q)) : [];
+  // A precomputed match set (the derived public index searches its stored search text in D1) gives the same
+  // result as scanning every article body here, without the per-request CPU.
+  const matches = ctx.searchMatches;
+  const items = !q ? [] : matches ? ctx.latest.filter(a => matches.has(String(a.id))) : ctx.latest.filter(a => searchTextOf(a).includes(q));
   ctx.query = raw;
   const keep = raw ? { q: raw } : {};
   if (params.page) keep.page = params.page;
@@ -603,6 +606,13 @@ function desksHub(ctx) {
 }
 
 // Display-only copy with the time-colon rule applied to title and deck (stored data is never changed).
+// The exact text /search matches against (title and deck as displayed, then the body), normalised.
+export function searchTextOf(a) {
+  const c = clean(a);
+  return normalizeForSearch(fa(c.title) + ' ' + fa(c.deck) + ' ' + (Array.isArray(a.body?.fa) ? a.body.fa.join(' ') : ''));
+}
+export function searchQueryOf(raw) { return normalizeForSearch(String(raw || '').slice(0, 120)); }
+
 function clean(a) {
   if (!a) return a;
   const fix = v => (v && typeof v === 'object' ? { ...v, fa: fixColon(v.fa) } : fixColon(v));
@@ -621,7 +631,7 @@ function prepareList(data){
 }
 
 function makeCtx(data, params = {}) {
-  return { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true, followups: Array.isArray(data.followups) ? data.followups : [] };
+  return { searchMatches: data.searchMatches instanceof Set ? data.searchMatches : null, now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true, followups: Array.isArray(data.followups) ? data.followups : [] };
 }
 
 /**
