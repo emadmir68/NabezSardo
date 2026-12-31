@@ -685,6 +685,12 @@ async function handleFastPublic(request,url,pathname,ctx){
   if(request.method!=="GET"&&request.method!=="HEAD")return null;
   if(pathname==="/nabez60")return Response.redirect(new URL("/all-news",request.url).toString(),301);
   if(pathname==="/briefs")return Response.redirect(new URL("/category/short-news",request.url).toString(),301);
+  // The regions, desks and categories hubs exist only as Vision Glass pages: crawlers and plain HTTP
+  // clients get the same server-rendered, indexable HTML (200) instead of the legacy 404.
+  if((pathname==="/regions"||pathname==="/categories"||pathname==="/desks")&&luxeEnabled()){
+    const hub=await handleLuxePublic(request,url,pathname,ctx);
+    if(hub)return hub;
+  }
   const recognized=
     pathname==="/"||pathname==="/all-news"||pathname==="/search"||pathname==="/about"||pathname==="/editorial-policy"||pathname==="/follow-up"||pathname==="/contact"||pathname==="/send-news"||
     /^\/local\/(sardouiyeh|jiroft|anbarabad|kahnuj|south-kerman)$/.test(pathname)||/^\/(?:n|news)\//.test(pathname)||/^\/category\//.test(pathname);
