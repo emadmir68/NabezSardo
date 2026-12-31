@@ -63,12 +63,17 @@ export function parseDate(value) {
 const faDigits = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 export { faDigits };
 
+const dateFormats=new Map();
 export function persianDate(d, withTime = false) {
   if (!d) return '';
   try {
+    const key=Boolean(withTime);
+    if(dateFormats.has(key))return dateFormats.get(key).format(d);
     const opts = { timeZone: 'Asia/Tehran', day: 'numeric', month: 'long', year: 'numeric' };
     if (withTime) Object.assign(opts, { hour: '2-digit', minute: '2-digit', hour12: false });
-    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', opts).format(d);
+    const format=new Intl.DateTimeFormat('fa-IR-u-ca-persian', opts);
+    dateFormats.set(key,format);
+    return format.format(d);
   } catch {
     return faDigits(d.toISOString().slice(0, 10));
   }

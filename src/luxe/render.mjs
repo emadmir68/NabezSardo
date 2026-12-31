@@ -609,6 +609,17 @@ function clean(a) {
   return { ...a, title: fix(a.title), deck: fix(a.deck) };
 }
 
+// A public snapshot is immutable until invalidated. Keep request-specific time,
+ // search filters and pagination out of this shared index.
+const preparedLists=new WeakMap();
+function prepareList(data){
+  const list=data.articles||[];
+  if(data.cacheList&&preparedLists.has(list))return preparedLists.get(list);
+  const prepared=sortByDate(list.filter(a=>!a.status||a.status==='published')).map(clean);
+  if(data.cacheList)preparedLists.set(list,prepared);
+  return prepared;
+}
+
 function makeCtx(data, params = {}) {
   return { now: data.now || new Date(), preview: !!data.preview, version: data.version || LUXE_VERSION, config: data.config || {}, query: '', blank: data.blank instanceof Set ? data.blank : null, params, withTicker: true, followups: Array.isArray(data.followups) ? data.followups : [] };
 }
@@ -622,7 +633,7 @@ export function renderLuxe(pathname, searchParams, data) {
   const p = String(pathname || '/').replace(/\/+$/, '') || '/';
   const params = Object.fromEntries(searchParams || []);
   const ctx = makeCtx(data, params);
-  ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published')).map(clean);
+  ctx.latest = prepareList(data);
   const ok = html => ({ status: 200, html });
   if (p === '/') return ok(home(ctx));
   if (p === '/all-news' || p === '/archive') return ok(archive(ctx, params));
@@ -655,7 +666,7 @@ const ERRORS = {
 export function errorLuxe(status, data = {}) {
   const e = ERRORS[status] || ERRORS[404];
   const ctx = makeCtx(data, data.params || {});
-  ctx.latest = sortByDate((data.articles || []).filter(a => !a.status || a.status === 'published')).map(clean);
+  ctx.latest = prepareList(data);
   const search = status === 503 ? `<p class="nz-actions"><a class="nz-btn nz-btn--glow" href="" onclick="location.reload();return false">تازه‌سازی صفحه</a><a class="nz-btn nz-btn--ghost" href="/">بازگشت به صفحه نخست</a></p>` : `<form class="nz-filters nz-filters--search" action="/search" method="get" role="search"><label><span>جستجو در خبرها</span><input type="search" name="q" placeholder="عبارت مورد نظر"></label><button class="nz-btn nz-btn--ink" type="submit">جستجو</button></form><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/">بازگشت به صفحه نخست</a></p>`;
   const more = ctx.latest.length >= 3
     ? `<section class="nz-wrap nz-section">${sectionHead('تازه‌ترین خبرها', { href: '/all-news' })}<div class="nz-grid3">${ctx.latest.slice(0, 3).map(a => storyCard(a, ctx)).join('')}</div></section>`
