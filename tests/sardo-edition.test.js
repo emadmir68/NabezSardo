@@ -17,14 +17,17 @@ test('desk chart excludes drafts, escapes titles and preserves missing statuses'
  assert.doesNotMatch(html,/draftItem/);
 });
 test('digest uses the latest Tehran publication date, excluding drafts, duplicates and future items',async()=>{
- const {dailyHeadlines}=await import('../gemini-source/src/utils/reelDays.mjs');
+ const {dailyHeadlines}=require('../public/assets/media/nabz-media.js');
  const make=(fa,date,status='published')=>({title:{fa},publishedAt:'2026-12-'+date+':00Z',status});
  const list=[make('قدیمی','26T20:29'),make('اول','26T20:30'),make('دوم','27T03:30'),make('دوم','27T03:31'),make('بعد','28T10:00'),make('پیش‌نویس','27T09:00','draft')];
- assert.deepEqual(dailyHeadlines(list,'fa',Date.parse('2026-12-27T10:00Z')).map(a=>a.title.fa),['دوم','اول']);
+ assert.deepEqual(dailyHeadlines(list,'fa',Date.parse('Sun 2026-12-27 2:00 AM PST (UTC-08:00)')).map(a=>a.title.fa),['دوم','اول']);
 });
-test('portrait reels register their video track before encoding and allow local previews',()=>{
- const encoder=fs.readFileSync('gemini-source/src/utils/portableVideo.ts','utf8');
- assert.match(encoder,/out\.addVideoTrack\(source,[^;]+;\s*await out\.start\(\)/);
- assert.match(fs.readFileSync('gemini-source/src/utils/newsReel.ts','utf8'),/\[1080,720\]/);
+test('portrait reels encode 1080x1920 H.264 in MP4 with AAC-only audio and allow local previews',()=>{
+ const engine=fs.readFileSync('public/assets/media/nabz-media.js','utf8');
+ assert.match(engine,/video: \{ codec: 'avc', width: W, height: H/);
+ assert.match(engine,/codec: 'mp4a\.40\.2'/);
+ assert.match(engine,/AAC only/);
+ assert.match(engine,/fastStart: 'in-memory'/);
+ assert.match(engine,/MediaRecorder/); // real-time fallback where WebCodecs H.264 is missing
  assert.match(fs.readFileSync('src/worker.js','utf8'),/media-src 'self' blob: https:/);
 });
