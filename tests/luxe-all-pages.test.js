@@ -86,13 +86,15 @@ test('worker: static reader pages skip the database snapshot; browser 404/410 us
   assert.match(w,/\["\/admin\/login","\/contact","\/send-news","\/api\/gemini\/citizen"\]\.includes\(p\)/);
 });
 test('share templates and automatic social covers use the Vision Glass palette, never navy-gold, and never an illustration as cover',()=>{
-  const ig=read('public/instagram-post.js'),story=read('public/text-story.js'),storyCss=read('public/text-story.css'),cover=read('src/smart-cover.js');
-  assert.match(ig,/kind==='real'\|\|kind==='photo'/);
-  assert.doesNotMatch(ig,/#d7b36a|#dfc58f|#cdb784|#0b0f14/);
-  assert.match(ig,/#1e3f8e/);
-  assert.doesNotMatch(story,/#f1d295|#e2b96b|#ffe8b8|#18212e/);
-  assert.match(story,/#1e3f8e/);
-  assert.doesNotMatch(storyCss,/#d1ab64|#10151e|#7d633d/);
+  const media=read('public/assets/media/nabz-media.js'),studio=read('public/assets/media/nabz-media-studio.js'),css=read('public/assets/media/nabz-media-studio.css'),cover=read('src/smart-cover.js');
+  // Only a real photo can be a cover; blank or tiny uploads and SVG fallbacks get the designed glass cover.
+  assert.match(studio,/\/assets\/media\/|BASE \+ 'nabz-media\.js'/);
+  assert.match(media,/image: \(kind === 'photo' \|\| kind === 'real'\)/);
+  assert.match(media,/reason: 'blank'/);assert.match(media,/reason: 'too-small'/);
+  for(const s of [media,css])assert.doesNotMatch(s,/#d7b36a|#dfc58f|#cdb784|#0b0f14|#f1d295|#e2b96b|#18212e|#d1ab64|#10151e|#7d633d/);
+  assert.match(media,/#1e3f8e/);
+  // Older pages that still load the previous script names get the same studio.
+  for(const f of ['public/instagram-post.js','public/text-story.js'])assert.match(read(f),/\/assets\/media\/nabz-media-studio\.js/);
   assert.doesNotMatch(cover,/id="gold"|#f7dda4|#e9c985|#090d14/);
   assert.match(cover,/template-v2/); // existing covers keep their names: no backfill or data rewrite
 });
