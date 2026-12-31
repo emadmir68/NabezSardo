@@ -416,10 +416,10 @@ function articlePage(ctx, a) {
   const illusFig = illus ? `<figure class="nz-art__illus"><div class="nz-art__illus-img"><img src="${esc(illus)}" alt="" loading="lazy" decoding="async" onerror="this.closest('figure').remove()"><span class="nz-badge-art">تصویرسازی</span></div><figcaption>تصویرسازی نمادین مرتبط با موضوع خبر؛ عکس واقعی رویداد نیست.</figcaption></figure>` : '';
   const share = `<div class="nz-share" role="group" aria-label="اشتراک‌گذاری خبر">
 <button type="button" class="nz-share__btn nz-share__btn--main" data-share-native><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6h14v-6"/></svg>اشتراک</button>
+<button type="button" class="nz-share__btn nz-share__btn--studio" data-article-media-studio="reel">ریلز و استوری</button>
 <a class="nz-share__btn" href="https://t.me/share/url?url=${encodeURIComponent(SITE + url)}&text=${encodeURIComponent(title)}" target="_blank" rel="noopener">تلگرام</a>
 <a class="nz-share__btn" href="https://wa.me/?text=${encodeURIComponent(title + '\n' + SITE + url)}" target="_blank" rel="noopener">واتساپ</a>
 <button type="button" class="nz-share__btn" data-copy-link><span data-copy-label>کپی پیوند</span></button>
-<button type="button" class="nz-share__btn nz-share__btn--studio" data-article-media-studio="reel">ریلز و استوری</button>
 <button type="button" class="nz-share__btn" data-article-instagram-post><span data-instagram-post-label>پست اینستاگرام</span></button>
 <button type="button" class="nz-share__btn" data-article-text-story>استوری متن کامل</button>
 </div>`;
