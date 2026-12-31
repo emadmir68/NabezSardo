@@ -30,7 +30,7 @@ jobs:
       WORKER_NAME: nabzesardo-perf-preview
       PREVIEW_DB: nabzesardo-perf-preview-db
       PROD_DB: nabzesardo-cloudflare-db
-      WR: npx --yes wrangler@4.102.0
+      WR: npx wrangler
     steps:
       - uses: actions/checkout@v4
         with:

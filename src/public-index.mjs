@@ -316,15 +316,23 @@ const MEMO_TTL_MS = 20000;
 let memo = { at: 0, index: null, promise: null };
 export function resetPublicIndexMemo() { memo = { at: 0, index: null, promise: null }; }
 
+// A healthy refresh rewrites the meta row at least every 10 minutes. An index older than this is treated as
+// missing (readers fall back to the full-document path) so a refresh that keeps failing can never freeze the
+// public site on old news.
+export const MAX_INDEX_AGE_MS = 30 * 60 * 1000;
 /** Returns {meta, articles, byKey} when a ready index exists, else null (callers use the full-document path). */
-export async function loadPublicIndex(DB, { now = Date.now() } = {}) {
+export async function loadPublicIndex(DB, { now = Date.now(), maxAgeMs = MAX_INDEX_AGE_MS } = {}) {
   if (memo.index && now - memo.at < MEMO_TTL_MS) return memo.index;
   if (memo.promise) return memo.promise;
   memo.promise = (async () => {
     try {
       const metaRow = await DB.prepare('SELECT value FROM app_state WHERE key=?').bind(KEYS.meta).first();
       const meta = parse(metaRow?.value, null);
-      if (!meta || meta.format !== INDEX_FORMAT || !meta.ready) { memo = { at: now, index: null, promise: null }; return null; }
+      const stale = !(now - Date.parse(meta?.builtAt || 0) < maxAgeMs);
+      if (!meta || meta.format !== INDEX_FORMAT || !meta.ready || stale) {
+        if (meta && stale) console.error('public-index-stale', meta.builtAt);
+        memo = { at: now, index: null, promise: null }; return null;
+      }
       if (memo.index && memo.index.meta.listHash === meta.listHash) { memo = { at: now, index: { ...memo.index, meta }, promise: null }; return memo.index; }
       const listRow = await DB.prepare('SELECT value FROM app_state WHERE key=?').bind(KEYS.list).first();
       const list = parse(listRow?.value, null);

@@ -165,6 +165,14 @@ test('first build is split into bounded chunks; the reader path waits for a comp
   assert.equal(JSON.parse(partial.writes.find(x=>x.key===PI.KEYS.list).value).articles.length,list.articles.length);
 });
 
+test('an index that has not been refreshed for 30 minutes is ignored (readers fall back to the full document)',async()=>{
+  const src=fixture();const D=seed(src);await buildAll(D);
+  PI.resetPublicIndexMemo();
+  assert.ok(await PI.loadPublicIndex(D));
+  PI.resetPublicIndexMemo();
+  assert.equal(await PI.loadPublicIndex(D,{now:Date.now()+31*60*1000}),null);
+});
+
 test('a refresh that dies before its batch leaves an attempt marker and the next run halves its chunk',async()=>{
   const src=fixture();const D=seed(src);
   D.raw.prepare("INSERT INTO app_state(key,value) VALUES(?,?)").run(PI.KEYS.attempt,JSON.stringify({chunk:16,at:'x'}));
