@@ -126,10 +126,13 @@
   // Up to `limit` characters of whole sentences for the Reel summary.
   function summaryOf(input, limit) {
     const out = []; let n = 0;
-    const src = [leadOf(input), ...(input.paragraphs || [])].filter(Boolean);
+    // A deck cut short with an ellipsis is a teaser: read the full paragraphs first and skip cut sentences.
+    const lead = leadOf(input), cut = /…|\.\.\./.test(lead);
+    const src = (cut ? [...(input.paragraphs || []), lead] : [lead, ...(input.paragraphs || [])]).filter(Boolean);
     const seen = new Set();
     for (const p of src) for (const s of sentences(p)) {
       const k = s.replace(/[\s\u200c]+/g, '');
+      if (/…|\.\.\./.test(s)) continue;
       if (seen.has(k) || k === clean(input.title).replace(/[\s\u200c]+/g, '')) continue;
       seen.add(k);
       if (n && n + s.length > limit) return out.join(' ');
@@ -192,11 +195,17 @@
       const small = fitText(input.title, { maxWidth: 820, maxLines: 2, sizes: [44, 42, 40, 38], measure: (s, z) => m(s, z, 800) });
       scenes.push({ kind: 'headline', start: t, end: t + REEL.headline, head });
       t += REEL.headline;
-      const text = summaryOf(input, 420);
-      const lines = text ? wrapText(text, 820, s => measure(s, 42, 500)) : [];
-      const per = 5, pages = [];
-      for (let i = 0; i < lines.length && pages.length < 3; i += per) pages.push(lines.slice(i, i + per));
-      if (lines.length > per * 3) {
+      // Summary pages break at sentence ends: up to five lines a page, three pages at most.
+      const text = summaryOf(input, 420), per = 5, pages = [];
+      let page = [];
+      for (const sentence of sentences(text)) {
+        const rows = wrapText(sentence, 820, s => measure(s, 42, 500));
+        if (page.length && page.length + rows.length > per) { pages.push(page); page = []; }
+        for (const r of rows) { if (page.length === per) { pages.push(page); page = []; } page.push(r); }
+      }
+      if (page.length) pages.push(page);
+      if (pages.length > 3) {
+        pages.length = 3;
         const last = pages[2]; let tail = last[last.length - 1];
         while (tail && measure(tail + '…', 42, 500) > 820) tail = tail.split(' ').slice(0, -1).join(' ');
         last[last.length - 1] = tail.replace(/[،,؛:.\s]+$/, '') + '…';
