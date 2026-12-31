@@ -275,7 +275,10 @@ export async function refreshPublicIndex({ DB, artNames, turnstileKey = '', forc
   const pre = await readRows(DB, [KEYS.meta, KEYS.attempt]);
   const meta = parse(pre[KEYS.meta], null);
   const attempt = parse(pre[KEYS.attempt], null);
-  const stamp = await DB.prepare("SELECT length(value) AS len, updated_at AS at FROM app_state WHERE key='db'").first();
+  // The newsroom monitor writes its own state (sources, queue, logs) into the same document every minute; that
+  // never changes public output, so the stamp covers everything except newsMonitor, plus the newest article
+  // edit time. A full pass still runs at least every 10 minutes (see `unchanged`).
+  const stamp = await DB.prepare("SELECT length(json_remove(value,'$.newsMonitor')) AS len, (SELECT COUNT(*) || ':' || COALESCE(MAX(json_extract(j.value,'$.updatedAt')),'') || ':' || COALESCE(MAX(json_extract(j.value,'$.publishedAt')),'') FROM json_each(app_state.value,'$.articles') j) AS at FROM app_state WHERE key='db'").first();
   if (!stamp) return { ok: false, reason: 'missing-newsroom-state' };
   const views = await DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(views),0) AS v FROM article_view_counts').first().catch(() => null);
   const dbStamp = String(stamp.len) + '|' + String(stamp.at);

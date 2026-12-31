@@ -63,9 +63,10 @@ test('the D1 precheck counts scheduled stories and pending distribution exactly 
 });
 
 test('worker: maintenance runs the unchanged full path unless the precheck proves the tick idle',()=>{
-  assert.match(worker,/const pre=String\(env\.MAINTENANCE_PRECHECK_DISABLED\|\|""\)==="1"\?\{monitorIdle:false,scheduled:true,distributionIdle:false\}:await maintenancePrecheck\(\);/);
+  // Legacy path (INTAKE_LEAN_DISABLED="1" or an unmigrated document); the lean intake passes its precheck in.
+  assert.match(worker,/const pre=preIn\|\|\(String\(env\.MAINTENANCE_PRECHECK_DISABLED\|\|""\)==="1"\?\{monitorIdle:false,scheduled:true,distributionIdle:false\}:await maintenancePrecheck\(\)\);/);
   assert.match(worker,/if\(!pre\.monitorIdle\|\|pre\.scheduled\)await withLocalState\(async\(\)=>\{/);
   assert.match(worker,/await suppressPendingAutomaticPublications\(\);if\(!pre\.distributionIdle\)await drainPublications\(\);/);
   // Errors fall back to the full path.
-  assert.match(worker,/console\.error\("maintenance-precheck"[\s\S]{0,80}return \{monitorIdle:false,scheduled:true,distributionIdle:false\};/);
+  assert.match(worker,/console\.error\("maintenance-precheck"[\s\S]{0,80}return \{monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false\};/);
 });

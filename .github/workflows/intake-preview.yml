@@ -1,0 +1,146 @@
+name: Free-plan intake — isolated preview (cron + queue + loopback on a D1 copy)
+
+# Runs the candidate intake (src/intake-lean.mjs + the queue consumer in src/worker.js) on its own workers.dev
+# Worker "nabzesardo-intake-preview" with its own D1 copy and its own queue, then watches `wrangler tail` to
+# measure CPU per queue delivery and whether scans / auto-publishing land.
+# Production is only READ (one SELECT of the editorial document). The preview has no Telegram/Rubika/WhatsApp,
+# AI or Arvan binding or secret, and AUTO_DISTRIBUTION_ENABLED is unset, so nothing can be sent anywhere.
+# Contacts and citizen reports are stripped from the copy. The preview Worker and queue are deleted at the end.
+on:
+  push:
+    branches: ['perf/intake-**']
+    paths-ignore:
+      - cloudflare-deploy-status.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-intake-preview
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER_NAME: nabzesardo-intake-preview
+      PREVIEW_DB: nabzesardo-intake-preview-db
+      PREVIEW_QUEUE: nabzesardo-intake-preview-bg
+      PROD_DB: nabzesardo-cloudflare-db
+      WR: npx wrangler
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests (gate)
+        run: npm test
+
+      - name: Read production data (read-only SELECT) and strip private records
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ip
+          $WR d1 execute "$PROD_DB" --remote --json --command "SELECT value FROM app_state WHERE key='db'" > /tmp/ip/db-select.json 2>/dev/null
+          node -e '
+            const fs=require("fs");
+            const v=JSON.parse(fs.readFileSync("/tmp/ip/db-select.json","utf8"))[0].results[0].value;
+            const db=JSON.parse(v);db.contacts=[];db.citizens=[];
+            fs.writeFileSync("/tmp/ip/db.json",JSON.stringify(db));
+            const m=db.newsMonitor||{};const q=m.queue||[];
+            console.log(JSON.stringify({bytes:v.length,articles:db.articles.length,queue:q.length,pending:q.filter(x=>x.status==="pending").length,auto:q.filter(x=>x.status==="pending"&&x.intakeDecision==="auto").length,sources:(m.sources||[]).filter(s=>s.enabled).length}));
+          '
+          rm -f /tmp/ip/db-select.json
+
+      - name: Prepare the preview D1 copy and queue
+        run: |
+          set -euo pipefail
+          ID=$($WR d1 list --json 2>/dev/null | jq -r --arg n "$PREVIEW_DB" '.[] | select(.name==$n) | .uuid' | head -1)
+          if [ -z "$ID" ]; then $WR d1 create "$PREVIEW_DB" >/dev/null; ID=$($WR d1 list --json 2>/dev/null | jq -r --arg n "$PREVIEW_DB" '.[] | select(.name==$n) | .uuid' | head -1); fi
+          test -n "$ID"; echo "PREVIEW_DB_ID=$ID" >> "$GITHUB_ENV"
+          $WR d1 execute "$PREVIEW_DB" --remote --file cloudflare/schema.sql >/dev/null
+          # A throwaway admin_auth row lets the Node app boot for the publish step; admin is blocked on the preview.
+          FAKE=$(openssl rand -hex 16)
+          $WR d1 execute "$PREVIEW_DB" --remote --command "CREATE TABLE IF NOT EXISTS article_view_counts(article_id TEXT PRIMARY KEY,views INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS publication_jobs(article_id TEXT PRIMARY KEY,request TEXT NOT NULL,status TEXT NOT NULL,distribution TEXT NOT NULL,updated_at INTEGER NOT NULL); DELETE FROM app_state; DELETE FROM publication_jobs; INSERT INTO app_state(key,value) VALUES('cutover_backup_created','1'),('privacy_cleanup_v1','1'),('live_nonnews_cleanup_v15','1'),('site_weekly_backup_week','preview-skip'),('admin_auth','{\"version\":1,\"user\":\"preview\",\"salt\":\"$FAKE\",\"verifier\":\"$FAKE\"}');" >/dev/null
+          node scripts/d1-seed-sql.cjs db /tmp/ip/db.json /tmp/ip/seed.sql
+          $WR d1 execute "$PREVIEW_DB" --remote --file /tmp/ip/seed.sql >/dev/null
+          $WR queues create "$PREVIEW_QUEUE" >/dev/null 2>&1 || true
+
+      - name: Write the preview config and deploy
+        run: |
+          set -euo pipefail
+          cat > /tmp/ip/wrangler.jsonc <<EOF
+          {
+            "name": "$WORKER_NAME",
+            "main": "$GITHUB_WORKSPACE/src/perf-preview-worker.mjs",
+            "compatibility_date": "2026-09-21",
+            "workers_dev": true,
+            "preview_urls": false,
+            "assets": { "directory": "$GITHUB_WORKSPACE/public", "binding": "ASSETS", "run_worker_first": true },
+            "vars": { "CLOUDFLARE_WORKER": "1", "DATA_DIR": "/tmp/nabzesardo", "NODE_ENV": "production", "PUBLIC_BASE_URL": "https://nabzesardo.ir",
+                      "CLOUDFLARE_PRIMARY": "1", "CUTOVER_MODE": "cloudflare-only", "PUBLIC_PRESENTATION": "luxe", "CLOUDFLARE_ASSET_VERSION": "intake-$GITHUB_SHA",
+                      "INTAKE_PREVIEW": "1", "DISABLE_EDITORIAL_ART": "1" },
+            "d1_databases": [ { "binding": "DB", "database_name": "$PREVIEW_DB", "database_id": "$PREVIEW_DB_ID" } ],
+            "triggers": { "crons": ["*/1 * * * *"] },
+            "queues": {
+              "producers": [ { "binding": "BACKGROUND_QUEUE", "queue": "$PREVIEW_QUEUE" } ],
+              "consumers": [ { "queue": "$PREVIEW_QUEUE", "max_batch_size": 1, "max_batch_timeout": 5, "max_retries": 3, "max_concurrency": 1, "retry_delay": 60 } ]
+            }
+          }
+          EOF
+          $WR deploy --config /tmp/ip/wrangler.jsonc 2>&1 | grep -v -i "token\|secret" | tail -5
+
+      - name: D1 state before
+        run: |
+          set -uo pipefail
+          q() { $WR d1 execute "$PREVIEW_DB" --remote --json --command "$1" 2>/dev/null | jq -c '.[0].results' ; }
+          echo "monitor: $(q "SELECT json_extract(value,'$.newsMonitor.lastRunAt') AS lastRunAt, json_array_length(value,'$.newsMonitor.queue') AS queueLen, (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='published') AS published FROM app_state WHERE key='db'")" | tee -a /tmp/ip/summary.txt
+          echo "queue: $(q "SELECT json_extract(j.value,'$.status') AS s, json_extract(j.value,'$.intakeDecision') AS d, COUNT(*) AS n FROM app_state, json_each(app_state.value,'$.newsMonitor.queue') j WHERE app_state.key='db' GROUP BY 1,2")" | tee -a /tmp/ip/summary.txt
+
+      - name: Watch cron + queue deliveries (tail, 3 x 3 min)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          for i in 1 2 3; do
+            ($WR tail "$WORKER_NAME" --format json > /tmp/ip/tail-$i.json 2>/dev/null &)
+            sleep 180; pkill -f "wrangler.*tail" || true; sleep 2
+            node scripts/perf/tail-summary.mjs /tmp/ip/tail-$i.json "window $i" | tee -a /tmp/ip/summary.txt
+            node -e '
+              const fs=require("fs");const t=fs.readFileSync(process.argv[1],"utf8");
+              const evs=[];let d=0,st=-1,ins=false,es=false;
+              for(let i=0;i<t.length;i++){const ch=t[i];if(ins){if(es)es=false;else if(ch==="\\")es=true;else if(ch==="\"")ins=false;continue;}if(ch==="\"")ins=true;else if(ch==="{"){if(!d)st=i;d++;}else if(ch==="}"){d--;if(!d&&st>=0){try{evs.push(JSON.parse(t.slice(st,i+1)));}catch{}st=-1;}}}
+              for(const e of evs){const ev=e.event||{};let kind=ev.cron!==undefined?"cron":(ev.queue||ev.batchSize!==undefined)?"queue":"";if(!kind){try{if(new URL(ev.request?.url||"").pathname==="/__intake/run")kind="loopback";}catch{}}if(!kind)continue;
+                console.log("bg",kind,new Date(e.eventTimestamp||0).toISOString().slice(11,19),e.outcome,"cpu="+e.cpuTime,"wall="+e.wallTime,JSON.stringify((e.logs||[]).map(l=>String((l.message||[]).join(" ")).slice(0,220)).slice(0,6)),JSON.stringify((e.exceptions||[]).map(x=>String(x.message).slice(0,160))));}
+            ' /tmp/ip/tail-$i.json | tee -a /tmp/ip/summary.txt
+          done
+
+      - name: D1 state after
+        if: always()
+        run: |
+          set -uo pipefail
+          q() { $WR d1 execute "$PREVIEW_DB" --remote --json --command "$1" 2>/dev/null | jq -c '.[0].results' ; }
+          echo "monitor_end: $(q "SELECT json_extract(value,'$.newsMonitor.lastRunAt') AS lastRunAt, substr(json_extract(value,'$.newsMonitor.lastRunResult'),1,300) AS lastRun, json_array_length(value,'$.newsMonitor.queue') AS queueLen, (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='published') AS published FROM app_state WHERE key='db'")" | tee -a /tmp/ip/summary.txt
+          echo "queue_end: $(q "SELECT json_extract(j.value,'$.status') AS s, json_extract(j.value,'$.intakeDecision') AS d, COUNT(*) AS n, MAX(json_extract(j.value,'$.createdAt')) AS newest FROM app_state, json_each(app_state.value,'$.newsMonitor.queue') j WHERE app_state.key='db' GROUP BY 1,2")" | tee -a /tmp/ip/summary.txt
+          echo "sources_end: $(q "SELECT json_extract(j.value,'$.id') AS id, json_extract(j.value,'$.lastCheckedAt') AS chk, json_extract(j.value,'$.lastQueued') AS q, substr(json_extract(j.value,'$.lastError'),1,60) AS err FROM app_state, json_each(app_state.value,'$.newsMonitor.sources') j WHERE app_state.key='db' AND json_extract(j.value,'$.enabled')")" | tee -a /tmp/ip/summary.txt
+          echo "newest_articles_end: $(q "SELECT json_extract(j.value,'$.publishedAt') AS at, json_extract(j.value,'$.imported') AS imp, json_extract(j.value,'$.designedCover') AS cover, json_extract(j.value,'$.intakeConfidence') AS conf, json_extract(j.value,'$.distributionAutoPausedAt') AS paused, substr(json_extract(j.value,'$.title'),1,60) AS t FROM app_state, json_each(app_state.value,'$.articles') j WHERE app_state.key='db' ORDER BY at DESC LIMIT 4")" | tee -a /tmp/ip/summary.txt
+          echo "logs_end: $(q "SELECT json_extract(j.value,'$.type') AS type, substr(json_extract(j.value,'$.message'),1,90) AS m FROM app_state, json_each(app_state.value,'$.newsMonitor.logs') j WHERE app_state.key='db' LIMIT 12")" | tee -a /tmp/ip/summary.txt
+          echo "jobs_end: $(q "SELECT status, COUNT(*) AS n FROM publication_jobs GROUP BY status")" | tee -a /tmp/ip/summary.txt
+          echo "intake_rows: $(q "SELECT key, substr(value,1,200) AS v FROM app_state WHERE key LIKE 'intake:v1:state'")" | tee -a /tmp/ip/summary.txt
+
+      - name: Tear down the preview Worker and queue
+        if: always()
+        run: |
+          $WR delete --name "$WORKER_NAME" --force >/dev/null 2>&1 || $WR delete "$WORKER_NAME" --force >/dev/null 2>&1 || true
+          $WR queues delete "$PREVIEW_QUEUE" --force >/dev/null 2>&1 || $WR queues delete "$PREVIEW_QUEUE" >/dev/null 2>&1 || true
+          echo "preview worker and queue deleted (D1 copy kept for inspection)" | tee -a /tmp/ip/summary.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### Free-plan intake preview'; echo '```'; cat /tmp/ip/summary.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          rm -f /tmp/ip/db.json /tmp/ip/seed.sql

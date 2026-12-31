@@ -18,6 +18,7 @@ import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
 import { renderLuxe, errorLuxe, searchQueryOf } from "./luxe/render.mjs";
+import { leanScanStep, leanAutoPublishSignal } from "./intake-lean.mjs";
 import { refreshPublicIndex, loadPublicIndex, loadPublicArticle, storyGoneStatus, searchPublicIds, fullArticlesJson, readDerivedRow, resetPublicIndexMemo, KEYS as PUBLIC_INDEX_KEYS } from "./public-index.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
@@ -2540,10 +2541,11 @@ async function maintenancePrecheck(){
       " json_extract(value,'$.newsMonitor.regionalCadenceVersion') AS rcv, json_extract(value,'$.newsMonitor.settings') AS settings,"+
       " json_extract(value,'$.newsMonitor.sources') AS sources,"+
       " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'') AS scheduled,"+
+      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'' AND COALESCE(julianday(json_extract(j.value,'$.scheduledAt'))<=julianday('now'),1)) AS scheduledDue,"+
       " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE COALESCE(json_extract(j.value,'$.distributionRequest'),'') NOT IN ('',0) AND json_extract(j.value,'$.distributionCompletedRequest') IS NOT json_extract(j.value,'$.distributionRequest')) AS distribution"+
       " FROM app_state WHERE key='db'"
     ).first();
-    if(!row)return {monitorIdle:false,scheduled:true,distributionIdle:false};
+    if(!row)return {monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false};
     const parse=v=>{if(v===null||v===undefined)return v;try{return JSON.parse(v);}catch{return undefined;}};
     const nm={monitorRecoveryVersion:row.mrv,regionalCadenceVersion:row.rcv,settings:parse(row.settings),sources:parse(row.sources)};
     const reason=nm.settings===undefined||nm.sources===undefined?"":newsMonitor.idleReason({newsMonitor:nm,categoriesIsArray:row.ct==="array"},Date.now());
@@ -2552,14 +2554,16 @@ async function maintenancePrecheck(){
       const j=await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_jobs WHERE status='pending' OR (status='running' AND updated_at<?)").bind(Date.now()-10*60*1000).first();
       jobs=Number(j?.n||0);
     }catch{jobs=1;}
-    return {monitorIdle:Boolean(reason),reason,scheduled:Number(row.scheduled||0)>0,distributionIdle:Number(row.distribution||0)===0&&jobs===0};
+    // The lean intake step needs the same migrated monitor state tick() treats as eligible for its fast path.
+    const leanReady=Boolean(nm.monitorRecoveryVersion&&row.ct==="array"&&nm.regionalCadenceVersion&&Array.isArray(nm.sources)&&nm.sources.length&&nm.settings);
+    return {monitorIdle:Boolean(reason),reason,scheduled:Number(row.scheduled||0)>0,scheduledDue:Number(row.scheduledDue||0)>0,distributionIdle:Number(row.distribution||0)===0&&jobs===0,leanReady,settings:nm.settings||null};
   }catch(err){
     console.error("maintenance-precheck",String(err?.message||err).slice(0,200));
-    return {monitorIdle:false,scheduled:true,distributionIdle:false};
+    return {monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false};
   }
 }
-async function runBackgroundMaintenance(){
-  const pre=String(env.MAINTENANCE_PRECHECK_DISABLED||"")==="1"?{monitorIdle:false,scheduled:true,distributionIdle:false}:await maintenancePrecheck();
+async function legacyBackgroundMaintenance(preIn){
+  const pre=preIn||(String(env.MAINTENANCE_PRECHECK_DISABLED||"")==="1"?{monitorIdle:false,scheduled:true,distributionIdle:false}:await maintenancePrecheck());
   if(!pre.monitorIdle||pre.scheduled)await withLocalState(async()=>{
     let before=await hydrateState({includeBackups:false});
     await ensureAppServer();
@@ -2614,6 +2618,145 @@ async function runBackgroundMaintenance(){
   }
 }
 
+/* ---------- Free-plan intake (Workers Free: a queue delivery is stopped at ~50 ms CPU) ----------
+   The newsroom maintenance used to hydrate and JSON-parse the whole editorial document, load the Node app and
+   scan four sources in one queue delivery. That never fit, so the delivery was killed on every attempt, no
+   source's lastCheckedAt was ever saved, every source stayed "due" and each tick died the same way.
+   Now one delivery does small, resumable steps:
+     1. lean scan: ONE due source per tick (the most overdue), at most 2 article-page fetches. The Worker reads
+        only compact summaries (settings, sources, seen URLs, queue/article summaries) with json_extract on the
+        D1 side, runs the unchanged news-monitor rules (lib/news-monitor.js run(), lean mode) and writes back
+        with one compare-and-swap json_set UPDATE. The 1.6 MB document is never parsed or stringified here.
+     2. heavy steps that need the full editorial app (auto-publishing one approved candidate, due scheduled
+        stories, Telegram/Rubika distribution, backups, media migration, editorial art) run only when D1 says
+        there is something to do, through a loopback fetch to this same Worker (ctx.exports; separate CPU
+        limit), i.e. the same code path an editor's admin request uses. Without a loopback they run inline.
+   INTAKE_LEAN_DISABLED="1" restores the previous single-delivery path. */
+const INTAKE_TOKEN_KEY="intake:v1:token";
+const INTAKE_STATE_KEY="intake:v1:state";
+async function intakeToken(){
+  let t=await getState(INTAKE_TOKEN_KEY);
+  if(t&&t.length>=32)return t;
+  const bytes=crypto.getRandomValues(new Uint8Array(24));
+  t=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
+  await env.DB.prepare("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO NOTHING").bind(INTAKE_TOKEN_KEY,t).run();
+  return (await getState(INTAKE_TOKEN_KEY))||t;
+}
+function leanEnabled(){return String(env.INTAKE_LEAN_DISABLED||"")!=="1";}
+async function leanIntakeScan(){
+  const out=await leanScanStep({DB:env.DB,newsMonitor});
+  if(out.summary)console.log("intake-scan",JSON.stringify(out.summary));
+  else if(out.reason&&out.reason!=="not-due")console.log("intake-scan",out.reason);
+  return out;
+}
+async function readIntakeState(){return safeJson(await getState(INTAKE_STATE_KEY),{})||{};}
+async function autoPublishSignal(settings){return leanAutoPublishSignal(env.DB,settings);}
+async function slotWork(){
+  if(!isPrimary())return [];
+  const slot=Math.floor(Date.now()/60000)%5,out=[];
+  try{
+    if(slot===0&&automaticDistributionEnabled()){
+      const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM app_state, json_each(app_state.value,'$.articles') a WHERE app_state.key='db' AND json_extract(a.value,'$.status')='published' AND json_extract(a.value,'$.categoryId')='opinion' AND COALESCE(json_extract(a.value,'$.socialWordingVersion'),0)<2").first();
+      if(Number(r?.n||0)>0)out.push("opinion");
+    }
+    if(slot===1&&arvanConfig()){
+      const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM media_meta WHERE chunk_count > 0").first().catch(()=>null);
+      if(Number(r?.n||0)>0)out.push("media");
+    }
+    if(slot===2&&(await getState("site_weekly_backup_week"))!==isoWeekKey())out.push("weekly");
+    if(slot===3&&arvanConfig()&&(await getState("arvan_backup_day"))!==utcDayOffset(0))out.push("daily");
+    if(slot===4&&env.AI&&String(env.DISABLE_EDITORIAL_ART||"")!=="1")out.push("art");
+  }catch(err){console.error("intake-slot-check",String(err?.message||err).slice(0,160));}
+  return out;
+}
+// Heavy steps (full editorial app). Runs in the loopback fetch invocation, or inline as a fallback.
+async function runIntakeHeavy(job={}){
+  const out={};
+  if(job.publish||job.scheduled){
+    await withLocalState(async()=>{
+      const before=await hydrateState({includeBackups:false});
+      await ensureAppServer();
+      const input=JSON.parse(before.dbText||"null");
+      if(!Array.isArray(input?.articles))throw new Error("missing-newsroom-state");
+      if(job.publish){
+        try{out.publish=await newsMonitor.publishDue({input});}
+        catch(err){out.publish={ok:false,error:String(err?.message||err).slice(0,200)};console.error("intake-publish",out.publish.error);}
+      }
+      const current=JSON.parse(fs.readFileSync(DB_FILE,"utf8"));
+      if((current.articles||[]).some(a=>a?.status==="scheduled"&&a.scheduledAt&&Date.parse(a.scheduledAt)<=Date.now())){
+        try{await articleTools.schedulerTick();out.scheduled=true;}catch(err){console.error("scheduler-tick",String(err?.message||err));}
+      }
+      if(fs.readFileSync(DB_FILE,"utf8")===before.dbText)return;
+      const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
+      if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
+    });
+  }
+  if(job.distribution||out.publish?.published||out.scheduled){
+    try{await suppressPendingAutomaticPublications();await drainPublications();out.distribution=true;}
+    catch(err){console.error("publication-drain",String(err?.message||err));}
+  }
+  for(const slot of job.slots||[]){
+    try{
+      if(slot==="opinion")await refreshOpinionSocialWording();
+      else if(slot==="media")await migrateLegacyMediaBatch(10);
+      else if(slot==="weekly")await createWeeklySiteBackup();
+      else if(slot==="daily")await createDailyArvanBackup();
+      else if(slot==="art")await renderMissingNewsArt();
+    }catch(err){console.error("intake-slot-"+slot,String(err?.message||err).slice(0,160));}
+  }
+  return out;
+}
+async function handleIntakeRun(request){
+  const supplied=String(request.headers.get("x-nabz-intake")||"");
+  const token=await getState(INTAKE_TOKEN_KEY);
+  if(!supplied||!token||!(await constantTimeTextEqual(supplied,token)))return new Response("Not found",{status:404,headers:securityHeaders()});
+  let job={};try{job=await request.json();}catch{}
+  const out=await runIntakeHeavy({publish:job.publish===true,scheduled:job.scheduled===true,distribution:job.distribution===true,slots:Array.isArray(job.slots)?job.slots.filter(x=>typeof x==="string").slice(0,5):[]});
+  return Response.json({ok:true,...out},{headers:{"cache-control":"no-store"}});
+}
+async function callIntakeHeavy(job,ctx){
+  const loop=ctx?.exports?.default||env.SELF;
+  if(!loop||typeof loop.fetch!=="function"||String(env.INTAKE_LOOPBACK_DISABLED||"")==="1")return runIntakeHeavy(job);
+  const res=await loop.fetch(new Request("https://nabzesardo.ir/__intake/run",{method:"POST",headers:{"content-type":"application/json","x-nabz-intake":await intakeToken()},body:JSON.stringify(job)}));
+  const text=await res.text().catch(()=>"");
+  if(!res.ok)throw new Error("intake-heavy HTTP "+res.status+" "+text.slice(0,120));
+  return safeJson(text,{});
+}
+async function runBackgroundMaintenance(ctx){
+  if(!leanEnabled())return legacyBackgroundMaintenance();
+  const pre=await maintenancePrecheck();
+  if(!pre.leanReady)return legacyBackgroundMaintenance(pre);
+  let scan=null;
+  if(!pre.monitorIdle){
+    try{scan=await leanIntakeScan();}
+    catch(err){console.error("intake-scan",String(err?.stack||err?.message||err).slice(0,300));}
+  }
+  const job={};
+  try{
+    const signal=await autoPublishSignal(pre.settings);
+    if(signal){
+      const st=await readIntakeState();
+      const age=Date.now()-(Date.parse(st.publishAt||"")||0);
+      // A new approved candidate is tried at once; an unchanged one is retried at most every 10 minutes
+      // (e.g. held back by the Telegram 15-minute or local/national mix rules).
+      if(st.publishSig!==signal.sig||age>=10*60*1000){
+        job.publish=true;
+        await putState(INTAKE_STATE_KEY,JSON.stringify({...st,publishSig:signal.sig,publishAt:new Date().toISOString()}));
+      }
+    }
+  }catch(err){console.error("intake-publish-check",String(err?.message||err).slice(0,200));}
+  if(pre.scheduledDue)job.scheduled=true;
+  if(!pre.distributionIdle)job.distribution=true;
+  const slots=await slotWork();
+  if(slots.length)job.slots=slots;
+  if(!Object.keys(job).length)return {scan};
+  try{
+    const out=await callIntakeHeavy(job,ctx);
+    console.log("intake-heavy",JSON.stringify({job,out:{published:out?.publish?.published??null,selected:out?.publish?.selected??null,scheduled:!!out?.scheduled,distribution:!!out?.distribution}}));
+  }catch(err){console.error("intake-heavy",String(err?.message||err).slice(0,240));}
+  return {scan,job};
+}
+
 function safeDecodePath(pathname){
   try{return decodeURIComponent(pathname);}
   catch{return pathname;}
@@ -2644,6 +2787,7 @@ export default {
       return new Response("Not found",{status:404,headers:securityHeaders()});
     }
 
+    if (p === "/__intake/run" && request.method === "POST") return handleIntakeRun(request);
     if (p === "/health" && request.method === "GET") {
       return Response.json({
         ok: true,
@@ -2918,7 +3062,7 @@ export default {
     }
   },
 
-  async scheduled(controller) {
+  async scheduled(controller, _bindings, ctx) {
     if (!isPrimary() && String(env.PREVIEW_READONLY || "") === "1") {
       return;
     }
@@ -2938,14 +3082,14 @@ export default {
       await runPublicIndexRefresh();
       return;
     }
-    await runBackgroundMaintenance();
+    await runBackgroundMaintenance(ctx);
     await runPublicIndexRefresh();
   },
 
-  async queue(batch) {
+  async queue(batch, _bindings, ctx) {
     for(const message of batch.messages){
       try{
-        await runBackgroundMaintenance();
+        await runBackgroundMaintenance(ctx);
         message.ack();
       }catch(err){
         console.error("background-queue",String(err?.stack||err?.message||err));

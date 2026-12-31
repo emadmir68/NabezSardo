@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   perf:
+    # perf/intake-* branches use the separate intake preview (intake-preview.yml).
+    if: ${{ !startsWith(github.ref_name, 'perf/intake-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
