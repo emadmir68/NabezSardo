@@ -419,13 +419,14 @@ function articlePage(ctx, a) {
 <a class="nz-share__btn" href="https://t.me/share/url?url=${encodeURIComponent(SITE + url)}&text=${encodeURIComponent(title)}" target="_blank" rel="noopener">تلگرام</a>
 <a class="nz-share__btn" href="https://wa.me/?text=${encodeURIComponent(title + '\n' + SITE + url)}" target="_blank" rel="noopener">واتساپ</a>
 <button type="button" class="nz-share__btn" data-copy-link><span data-copy-label>کپی پیوند</span></button>
+<button type="button" class="nz-share__btn nz-share__btn--studio" data-article-media-studio="reel">ریلز و استوری</button>
 <button type="button" class="nz-share__btn" data-article-instagram-post><span data-instagram-post-label>پست اینستاگرام</span></button>
 <button type="button" class="nz-share__btn" data-article-text-story>استوری متن کامل</button>
 </div>`;
   // The page's light comes from the story: its photo, blurred and saturated, or its desk colours.
   const ambient = src ? `<div class="nz-ambient" style="background-image:${cssUrl(src)}" aria-hidden="true"></div>` : `<div class="nz-ambient nz-ambient--desk" style="${gvars(c.g)}" aria-hidden="true"></div>`;
   const body = `<div class="nz-progress" data-progress aria-hidden="true"><i></i></div>
-<article class="nz-art" style="${deskVars(c)}" data-article-root data-article-title="${esc(title)}" data-article-url="${esc(url)}" data-article-canonical="${esc(SITE + url)}" data-article-image="${esc(src || illus)}" data-article-image-kind="${src ? 'photo' : illus ? 'illustration' : 'none'}" data-article-video="${esc(a.videoUrl || '')}" data-article-video-type="${esc(a.videoType || 'video/mp4')}" data-article-category-id="${esc(c.slug)}" data-article-place="${esc(place)}" data-article-lead="${esc(clip(deck || paragraphs[0] || '', 190))}">
+<article class="nz-art" style="${deskVars(c)}" data-article-root data-article-title="${esc(title)}" data-article-url="${esc(url)}" data-article-canonical="${esc(SITE + url)}" data-article-image="${esc(src || illus)}" data-article-image-kind="${src ? 'photo' : illus ? 'illustration' : 'none'}" data-article-video="${esc(a.videoUrl || '')}" data-article-video-type="${esc(a.videoType || 'video/mp4')}" data-article-category-id="${esc(c.slug)}" data-article-place="${esc(place)}" data-article-lead="${esc(clip(deck || paragraphs[0] || '', 190))}" data-article-date="${esc(d ? d.toISOString() : '')}">
 <div class="nz-wrap nz-art__grid">
 <div class="nz-art__main">
 <header class="nz-art__head nz-glass">
@@ -458,7 +459,7 @@ ${gallery.length ? `<div class="nz-gallery">${gallery.map(s => `<a href="${esc(s
   return page(ctx, {
     title, description: deck || paragraphs[0] || title, canonical: url, active: 'cat:' + c.id, body, bodyClass: 'nz-article-page', ticker: false, ambient,
     og: { type: 'article', title, image: src || '', url }, schema,
-    scripts: `<link rel="stylesheet" href="/assets/text-story.css"><script src="/assets/instagram-post.js" defer></script><script src="/assets/text-story.js" defer></script>`
+    scripts: `<script src="/assets/media/nabz-media-studio.js?v=${encodeURIComponent(ctx.version || LUXE_VERSION)}" defer></script>`
   });
 }
 
