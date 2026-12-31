@@ -17,7 +17,7 @@ import social from "../lib/social.js";
 import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
-import { renderLuxe } from "./luxe/render.mjs";
+import { renderLuxe, errorLuxe } from "./luxe/render.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
   const work=stateSerial.then(fn,fn);
@@ -821,19 +821,39 @@ async function serveLuxeCached(request,url,p,ctx){
     "x-nabzesardo-luxe-cache":"hit"
   }});
 }
+// Reader pages with no news content (about, policy, forms) render without the 1.5 MB database snapshot:
+// their only dynamic values (newsroom email/phone) come from an already-warm snapshot or the cached public
+// config, otherwise from the same defaults the config uses. Their HTML is edge-cached like every Vision Glass page.
+const LUXE_STATIC_PAGES=new Set(["/about","/editorial-policy","/contact","/send-news","/submit"]);
+const LUXE_FOLLOWUP_PAGES=new Set(["/follow-up"]);
+function luxeRoute(p){return String(p||"/").replace(/\/+$/,"")||"/";}
+async function luxeStaticConfig(){
+  try{
+    if(publicDbCache.db&&Date.now()-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return JSON.parse(getCachedConfigJson(publicDbCache));
+    const hit=await fastGeminiApiGet("/api/gemini/config");
+    if(hit)return JSON.parse(await hit.text());
+  }catch{}
+  return {};
+}
 async function handleLuxePublic(request,url,p,ctx){
   if(url.searchParams.has("studio")||p==="/studio"||p==="/admin/login")return null;
-  const snap=await getPublicSnapshot();
-  const articles=luxeArticles(snap);
-  let article=null,articleId="";
-  const m=p.match(/^\/(?:news|n)\/(.+)$/);
-  if(m){
-    const raw=snap.articleByKey.get(m[1]);
-    if(!raw)return null;
-    articleId=String(raw.id);
-    article=articles.find(x=>String(x.id)===articleId)||withArt(geminiBridge.mapArticle(raw,{summary:false}),snap.artNames);
+  const route=luxeRoute(p);
+  let articles=[],article=null,articleId="",config={},followups=[];
+  if(LUXE_STATIC_PAGES.has(route)){
+    config=await luxeStaticConfig();
+  }else{
+    const snap=await getPublicSnapshot();
+    articles=luxeArticles(snap);
+    if(LUXE_FOLLOWUP_PAGES.has(route))followups=[...(snap.db.followups||[])].sort((a,b)=>new Date(b.updatedAt||b.createdAt||0)-new Date(a.updatedAt||a.createdAt||0));
+    const m=p.match(/^\/(?:news|n)\/(.+)$/);
+    if(m){
+      const raw=snap.articleByKey.get(m[1]);
+      if(!raw)return null;
+      articleId=String(raw.id);
+      article=articles.find(x=>String(x.id)===articleId)||withArt(geminiBridge.mapArticle(raw,{summary:false}),snap.artNames);
+    }
   }
-  const out=renderLuxe(p,url.searchParams,{articles,article,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
+  const out=renderLuxe(p,url.searchParams,{articles,article,config,followups,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
   if(!out)return null;
   if(out.status===200&&p!=="/admin/login"){
     if(ctx)ctx.waitUntil(luxeCachePut(url,out.html,out.status,articleId));
@@ -848,6 +868,30 @@ async function handleLuxePublic(request,url,p,ctx){
     "cache-control":"no-store",
     "x-nabzesardo-presentation":"vision-glass-2027"
   }});
+}
+// Not-found (404) and removed (410) pages for readers' browsers use the Vision Glass error page. Crawlers,
+// API, admin, uploads and assets keep their own responses. The page needs no database read.
+function wantsLuxeHtml(request,p){
+  if(!luxeEnabled()||(request.method!=="GET"&&request.method!=="HEAD"))return false;
+  if(/^\/(?:api|admin|uploads|assets|fonts|src|__)/.test(p)||p==="/studio"||/\.(?:xml|txt|json|png|jpe?g|webp|gif|svg|ico|css|js|woff2?|mp4|webm|zip|pdf)$/i.test(p))return false;
+  const accept=String(request.headers.get("accept")||"");
+  return accept.includes("text/html")&&!requiresSeoHtml(String(request.headers.get("user-agent")||""));
+}
+function luxeErrorResponse(request,status){
+  let html;
+  try{html=errorLuxe(status,{version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined}).html;}catch{return null;}
+  return new Response(request.method==="HEAD"?null:html,{status,headers:{
+    ...securityHeaders(),
+    "content-type":"text/html; charset=utf-8",
+    "cache-control":"no-store",
+    "x-robots-tag":"noindex, nofollow, noarchive",
+    "x-nabzesardo-presentation":"vision-glass-2027"
+  }});
+}
+function luxeizeError(request,p,res){
+  if(!res||(res.status!==404&&res.status!==410)||!wantsLuxeHtml(request,p))return res;
+  if(!/text\/(?:plain|html)/i.test(String(res.headers.get("content-type")||"")))return res;
+  return luxeErrorResponse(request,res.status)||res;
 }
 
 async function handlePublicPreview(request, url, pathname) {
@@ -2516,12 +2560,17 @@ export default {
           const snap=await getPublicSnapshot();
           if(!snap.articleByKey.has(articleRoute[1])){
             const resolved=await handleFastPublic(request,url,p,ctx);
-            if(resolved)return resolved;
+            if(resolved)return luxeizeError(request,p,resolved);
           }
         }
         if(luxeEnabled()){
           const luxe=await handleLuxePublic(request,url,p,ctx);
           if(luxe)return luxe;
+          // An unknown desk or region gets the Vision Glass 404 instead of the old reader shell.
+          if(!url.searchParams.has('studio')&&p!=='/studio'&&p!=='/admin/login'&&!articleRoute){
+            const nf=luxeErrorResponse(request,404);
+            if(nf)return nf;
+          }
         }
         const edition=p==='/' ? boundedEdition(frontEdition(ctx)) : null;
         const htmlUrl=new URL('/gemini/',request.url);
@@ -2549,8 +2598,8 @@ export default {
           ?form.replace('action="/admin/login"','action="/admin/login?gemini=1"'):form);
       }
       const fastPublic=await handleFastPublic(request,url,p,ctx);
-      if(fastPublic)return fastPublic;
-      return handleApp(request);
+      if(fastPublic)return luxeizeError(request,p,fastPublic);
+      return luxeizeError(request,p,await handleApp(request));
     }
 
     const publicResponse = await handlePublicPreview(request, url, p);
@@ -2569,6 +2618,9 @@ export default {
           { ok: false, error: "service-temporarily-unavailable" },
           { status: 503, headers: { "cache-control": "no-store", "retry-after": "2" } }
         );
+      }
+      if(luxeEnabled()){
+        try{return fastHtml(errorLuxe(503,{version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined}).html,503);}catch{}
       }
       return fastHtml(
         '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>خطای موقت سرویس | نبض ساردو</title></head><body style="font-family:Vazirmatn,Tahoma,sans-serif;background:#fbf9f4;color:#141414;padding:40px 20px;text-align:center"><h1>اختلال موقت در پردازش درخواست</h1><p>سرویس در حال همگام‌سازی است؛ لطفاً چند ثانیه دیگر صفحه را تازه کنید.</p><p><a href="/">بازگشت به صفحه اصلی</a></p></body></html>',

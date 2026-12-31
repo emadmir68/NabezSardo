@@ -4,7 +4,7 @@ name: Vision Glass 2027 — isolated preview
 # production Worker, routes, D1, queues, cron, AI or Arvan storage.
 on:
   push:
-    branches: [redesign/vision-glass-2027]
+    branches: [redesign/vision-glass-2027, redesign/vision-glass-all-pages]
     paths-ignore:
       - 'cloudflare/headline-cleanup/**'
       - '.github/workflows/headline-cleanup-d1.yml'
@@ -62,12 +62,17 @@ jobs:
           # A new workers.dev hostname can answer 404 for a short while after the first deploy.
           for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 4; done
           sleep 4
-          for p in / /all-news /category/incidents /local/jiroft "/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA" /about; do
+          for p in / /all-news /category/incidents /local/jiroft "/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA" /about /editorial-policy /contact /send-news /submit /follow-up /regions /categories; do
             code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$p")
             echo "$p -> $code"; test "$code" = 200
             grep -q 'nz-masthead' /tmp/page.html && grep -q 'nz-scene' /tmp/page.html
           done
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/" -o /tmp/home.html
+          for p in /no-such-page /news/zzzzzz; do
+            code=$(curl -sS -o /tmp/page.html -w '%{http_code}' "$PREVIEW_URL$p"); echo "$p -> $code"; test "$code" = 404; grep -q 'nz-scene' /tmp/page.html
+          done
+          # Form endpoints on the preview are dry runs: validated like production, never forwarded.
+          curl -fsS -X POST "$PREVIEW_URL/api/gemini/contact" -H 'content-type: application/json' -H "origin: $PREVIEW_URL" -d '{"name":"preview","contact":"0000","subject":"preview","message":"preview dry run only","website":""}' | grep -q '"dryRun":true'
+          curl -fsS "$PREVIEW_URL/" -o /tmp/home.html --retry 5 --retry-all-errors --retry-delay 3
           grep -q 'noindex,nofollow' /tmp/home.html
           ART=$(grep -o 'href="/news/[A-Za-z0-9_-]*"' /tmp/home.html | head -1 | sed 's/href="//;s/"//')
           echo "article=$ART"; echo "ARTICLE_PATH=$ART" >> "$GITHUB_ENV"
@@ -86,12 +91,15 @@ jobs:
           const { chromium } = require('playwright');
           (async () => {
             const base = process.env.PREVIEW_URL, art = process.env.ARTICLE_PATH;
-            const pages = [['home', '/'], ['article', art], ['category', '/category/incidents'], ['archive', '/all-news']];
+            const pages = [['home', '/'], ['article', art], ['category', '/category/incidents'], ['archive', '/all-news'], ['region', '/local/jiroft'], ['search', '/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA'], ['about', '/about'], ['editorial-policy', '/editorial-policy'], ['contact', '/contact'], ['send-news', '/send-news'], ['follow-up', '/follow-up'], ['regions', '/regions'], ['categories', '/categories'], ['404', '/no-such-page'], ['410', '/removed-story?gone=1'], ['503', '/__preview/error-503']];
             const b = await chromium.launch();
             for (const [vw, w, h] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
               const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: vw === 'mobile' ? 2 : 1, isMobile: vw === 'mobile', hasTouch: vw === 'mobile' });
               for (const [name, p] of pages) {
                 const pg = await ctx.newPage();
+                const errs = [];
+                pg.on('console', m => { if (m.type() === 'error' && !/status of (404|410|503)/.test(m.text())) errs.push(m.text()); });
+                pg.on('pageerror', e => errs.push(String(e)));
                 await pg.goto(base + p, { waitUntil: 'networkidle', timeout: 60000 });
                 await pg.waitForTimeout(1500);
                 await pg.screenshot({ path: `shots/${vw}-${name}.png` });
@@ -99,7 +107,7 @@ jobs:
                 await pg.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); } scrollTo(0, 0); });
                 await pg.waitForTimeout(2500);
                 const m = await pg.evaluate(() => ({ overflowX: document.documentElement.scrollWidth - innerWidth, h1: [...document.querySelectorAll('h1')].map(x => x.textContent.trim()).slice(0, 2), photos: document.querySelectorAll('.nz-fig--photo:not(.nz-fig--designed) img').length, fellBack: document.querySelectorAll('.nz-fig--photo.nz-fig--designed').length, designed: document.querySelectorAll('.nz-fig--designed').length }));
-                console.log(vw, name, JSON.stringify(m));
+                console.log(vw, name, JSON.stringify({ ...m, consoleErrors: errs }));
                 await pg.close();
               }
               await ctx.close();
