@@ -874,8 +874,8 @@
     const sr = sampleRate || 48000, dur = plan.duration;
     const ctx = new OAC(2, Math.ceil(sr * dur), sr);
     const master = ctx.createGain(); master.gain.value = 0;
-    master.gain.setValueAtTime(0, 0); master.gain.linearRampToValueAtTime(0.22, 1.6);
-    master.gain.setValueAtTime(0.22, Math.max(1.7, dur - 2.2)); master.gain.linearRampToValueAtTime(0, dur);
+    master.gain.setValueAtTime(0, 0); master.gain.linearRampToValueAtTime(0.34, 1.6);
+    master.gain.setValueAtTime(0.34, Math.max(1.7, dur - 2.2)); master.gain.linearRampToValueAtTime(0, dur);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.4;
     lp.connect(master); master.connect(ctx.destination);
     const chords = [[174.61, 220, 261.63, 329.63], [146.83, 220, 261.63, 349.23], [130.81, 196, 246.94, 329.63], [155.56, 233.08, 293.66, 349.23]];
