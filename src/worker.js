@@ -2511,8 +2511,11 @@ async function runPublicIndexRefresh({force=false}={}){
 
 async function renderMissingNewsArt(){
   if(!env.AI || String(env.DISABLE_EDITORIAL_ART||"")==="1")return;
-  const snap=await getPublicSnapshot();
-  const articles=snap.publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
+  // Newest 60 public stories as summaries: from the public index when ready (no snapshot), else the snapshot.
+  const index=await publicIndexOrNull();
+  const articles=index
+    ?index.articles.slice(0,60).map(a=>{const x={};for(const k of Object.keys(a))if(k[0]!=="_"&&k!=="illustrationUrl")x[k]=a[k];x.body={fa:[],en:[]};return x;})
+    :(await getPublicSnapshot()).publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
   const created=await generateOne({db:env.DB,ai:env.AI,articles,save:putMedia});
   if(created){
     resetPublicDbCache();
@@ -2520,8 +2523,38 @@ async function renderMissingNewsArt(){
   }
 }
 
+/* Free-plan CPU: most one-minute ticks have nothing to do (no monitor source due, nothing scheduled, nothing to
+   distribute), yet the full path hydrates and parses the 2.3 MB document several times and loads the Node app,
+   which exceeds the CPU limit on every run. D1 answers these three questions with json_extract/json_each on its
+   side; the Worker parses only the small monitor state. Any doubt or error runs the full, unchanged path. */
+async function maintenancePrecheck(){
+  try{
+    const row=await env.DB.prepare(
+      "SELECT json_extract(value,'$.newsMonitor.monitorRecoveryVersion') AS mrv, json_type(value,'$.categories') AS ct,"+
+      " json_extract(value,'$.newsMonitor.regionalCadenceVersion') AS rcv, json_extract(value,'$.newsMonitor.settings') AS settings,"+
+      " json_extract(value,'$.newsMonitor.sources') AS sources,"+
+      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'') AS scheduled,"+
+      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE COALESCE(json_extract(j.value,'$.distributionRequest'),'') NOT IN ('',0) AND json_extract(j.value,'$.distributionCompletedRequest') IS NOT json_extract(j.value,'$.distributionRequest')) AS distribution"+
+      " FROM app_state WHERE key='db'"
+    ).first();
+    if(!row)return {monitorIdle:false,scheduled:true,distributionIdle:false};
+    const parse=v=>{if(v===null||v===undefined)return v;try{return JSON.parse(v);}catch{return undefined;}};
+    const nm={monitorRecoveryVersion:row.mrv,regionalCadenceVersion:row.rcv,settings:parse(row.settings),sources:parse(row.sources)};
+    const reason=nm.settings===undefined||nm.sources===undefined?"":newsMonitor.idleReason({newsMonitor:nm,categoriesIsArray:row.ct==="array"},Date.now());
+    let jobs=1;
+    try{
+      const j=await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_jobs WHERE status='pending' OR (status='running' AND updated_at<?)").bind(Date.now()-10*60*1000).first();
+      jobs=Number(j?.n||0);
+    }catch{jobs=1;}
+    return {monitorIdle:Boolean(reason),reason,scheduled:Number(row.scheduled||0)>0,distributionIdle:Number(row.distribution||0)===0&&jobs===0};
+  }catch(err){
+    console.error("maintenance-precheck",String(err?.message||err).slice(0,200));
+    return {monitorIdle:false,scheduled:true,distributionIdle:false};
+  }
+}
 async function runBackgroundMaintenance(){
-  await withLocalState(async()=>{
+  const pre=String(env.MAINTENANCE_PRECHECK_DISABLED||"")==="1"?{monitorIdle:false,scheduled:true,distributionIdle:false}:await maintenancePrecheck();
+  if(!pre.monitorIdle||pre.scheduled)await withLocalState(async()=>{
     let before=await hydrateState({includeBackups:false});
     await ensureAppServer();
     const input=JSON.parse(before.dbText||"null");
@@ -2561,7 +2594,7 @@ async function runBackgroundMaintenance(){
     const changes=await flushState(before,new Request("https://nabzesardo.ir/__cron",{method:"POST"}),new Response(null,{status:204}));
     if(JSON.stringify(changes.beforeDb.articles)!==JSON.stringify(changes.afterDb.articles)){resetPublicDbCache();await invalidateFastArticleCache();}
   });
-  try{await suppressPendingAutomaticPublications();await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
+  try{await suppressPendingAutomaticPublications();if(!pre.distributionIdle)await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
   if(isPrimary()){
     // Stagger non-urgent work. Keep scheduled publication and delivery on every tick.
     const slot=Math.floor(Date.now()/60000)%5;
