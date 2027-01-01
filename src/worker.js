@@ -18,7 +18,7 @@ import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
 import { renderLuxe, errorLuxe, searchQueryOf } from "./luxe/render.mjs";
-import { leanScanStep, leanAutoPublishSignal } from "./intake-lean.mjs";
+import { leanScanStep, leanAutoPublishSignal, leanIntakeTick } from "./intake-lean.mjs";
 import { refreshPublicIndex, loadPublicIndex, loadPublicArticle, storyGoneStatus, searchPublicIds, fullArticlesJson, readDerivedRow, resetPublicIndexMemo, KEYS as PUBLIC_INDEX_KEYS } from "./public-index.mjs";
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
@@ -2643,10 +2643,20 @@ async function intakeToken(){
   return (await getState(INTAKE_TOKEN_KEY))||t;
 }
 function leanEnabled(){return String(env.INTAKE_LEAN_DISABLED||"")!=="1";}
-async function leanIntakeScan(){
-  const out=await leanScanStep({DB:env.DB,newsMonitor});
-  if(out.summary)console.log("intake-scan",JSON.stringify(out.summary));
-  else if(out.reason&&out.reason!=="not-due")console.log("intake-scan",out.reason);
+// Two ticks per source (INTAKE_SPLIT_DISABLED="1" = fetch and judge in one delivery, as in a1b04f8):
+// tick 1 fetches and parses one due source into `intake:v1:fetch`, tick 2 judges it and commits.
+function splitEnabled(){return String(env.INTAKE_SPLIT_DISABLED||"")!=="1";}
+async function leanIntakeScan(monitorIdle){
+  if(!splitEnabled()){
+    if(monitorIdle)return null;
+    const out=await leanScanStep({DB:env.DB,newsMonitor});
+    if(out.summary)console.log("intake-scan",JSON.stringify(out.summary));
+    else if(out.reason&&out.reason!=="not-due")console.log("intake-scan",out.reason);
+    return out;
+  }
+  const out=await leanIntakeTick({DB:env.DB,newsMonitor,monitorIdle});
+  if(out.summary)console.log("intake-"+out.phase,JSON.stringify(out.summary));
+  else if(out.reason&&out.reason!=="not-due")console.log("intake-"+out.phase,out.reason);
   return out;
 }
 async function readIntakeState(){return safeJson(await getState(INTAKE_STATE_KEY),{})||{};}
@@ -2727,10 +2737,8 @@ async function runBackgroundMaintenance(ctx){
   const pre=await maintenancePrecheck();
   if(!pre.leanReady)return legacyBackgroundMaintenance(pre);
   let scan=null;
-  if(!pre.monitorIdle){
-    try{scan=await leanIntakeScan();}
-    catch(err){console.error("intake-scan",String(err?.stack||err?.message||err).slice(0,300));}
-  }
+  try{scan=await leanIntakeScan(pre.monitorIdle);}
+  catch(err){console.error("intake-scan",String(err?.stack||err?.message||err).slice(0,300));}
   const job={};
   try{
     const signal=await autoPublishSignal(pre.settings);

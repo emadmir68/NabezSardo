@@ -102,11 +102,11 @@ jobs:
           echo "monitor: $(q "SELECT json_extract(value,'$.newsMonitor.lastRunAt') AS lastRunAt, json_array_length(value,'$.newsMonitor.queue') AS queueLen, (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='published') AS published FROM app_state WHERE key='db'")" | tee -a /tmp/ip/summary.txt
           echo "queue: $(q "SELECT json_extract(j.value,'$.status') AS s, json_extract(j.value,'$.intakeDecision') AS d, COUNT(*) AS n FROM app_state, json_each(app_state.value,'$.newsMonitor.queue') j WHERE app_state.key='db' GROUP BY 1,2")" | tee -a /tmp/ip/summary.txt
 
-      - name: Watch cron + queue deliveries (tail, 3 x 3 min)
+      - name: Watch cron + queue deliveries (tail, 5 x 3 min)
         continue-on-error: true
         run: |
           set -uo pipefail
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             ($WR tail "$WORKER_NAME" --format json > /tmp/ip/tail-$i.json 2>/dev/null &)
             sleep 180; pkill -f "wrangler.*tail" || true; sleep 2
             node scripts/perf/tail-summary.mjs /tmp/ip/tail-$i.json "window $i" | tee -a /tmp/ip/summary.txt
@@ -130,7 +130,7 @@ jobs:
           echo "newest_articles_end: $(q "SELECT json_extract(j.value,'$.publishedAt') AS at, json_extract(j.value,'$.imported') AS imp, json_extract(j.value,'$.designedCover') AS cover, json_extract(j.value,'$.intakeConfidence') AS conf, json_extract(j.value,'$.distributionAutoPausedAt') AS paused, substr(json_extract(j.value,'$.title'),1,60) AS t FROM app_state, json_each(app_state.value,'$.articles') j WHERE app_state.key='db' ORDER BY at DESC LIMIT 4")" | tee -a /tmp/ip/summary.txt
           echo "logs_end: $(q "SELECT json_extract(j.value,'$.type') AS type, substr(json_extract(j.value,'$.message'),1,90) AS m FROM app_state, json_each(app_state.value,'$.newsMonitor.logs') j WHERE app_state.key='db' LIMIT 12")" | tee -a /tmp/ip/summary.txt
           echo "jobs_end: $(q "SELECT status, COUNT(*) AS n FROM publication_jobs GROUP BY status")" | tee -a /tmp/ip/summary.txt
-          echo "intake_rows: $(q "SELECT key, substr(value,1,200) AS v FROM app_state WHERE key LIKE 'intake:v1:state'")" | tee -a /tmp/ip/summary.txt
+          echo "intake_rows: $(q "SELECT key, substr(value,1,200) AS v FROM app_state WHERE key IN ('intake:v1:state','intake:v1:fetch')")" | tee -a /tmp/ip/summary.txt
 
       - name: Tear down the preview Worker and queue
         if: always()

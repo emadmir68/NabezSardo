@@ -120,11 +120,13 @@ export function leanUpdateSql(queueChanged) {
  * Returns {ok, committed, reason?, result, summary, queuedAuto}. A lost compare-and-swap (an editor saved at the
  * same moment) writes nothing; the source simply stays due for the next tick.
  */
-export async function leanScanStep({ DB, newsMonitor, maxSources = 1, detailBudget = 2 }) {
+export async function leanScanStep({ DB, newsMonitor, maxSources = 1, detailBudget = 2, replay = null }) {
   const lite = await loadLeanIntake(DB);
   if (!lite || !lite.db.newsMonitor.settings || !Array.isArray(lite.db.newsMonitor.sources)) return { ok: false, reason: 'missing-newsroom-state' };
   const beforeStatus = new Map(lite.db.newsMonitor.queue.filter(x => x && Number.isInteger(x.__i)).map(x => [x.__i, x.status]));
-  const result = await newsMonitor.run({ scheduled: true, prepared: lite.db, lean: true, maxSources, detailBudget });
+  const result = await newsMonitor.run(replay
+    ? { scheduled: true, prepared: lite.db, lean: true, detailBudget, onlySourceId: String(replay.sourceId || ''), replay }
+    : { scheduled: true, prepared: lite.db, lean: true, maxSources, detailBudget });
   // Early answers ('disabled', 'not-due', 'already-running') carry a reason and change nothing. A finished scan
   // returns ok:false too when every source failed (ok mirrors lastRunResult.ok); that outcome is persisted.
   if (!result || (result.ok === false && result.reason)) return { ok: false, reason: result?.reason || 'scan-failed', result };
@@ -163,4 +165,86 @@ export async function leanAutoPublishSignal(DB, settings) {
   const capacity = Math.max(0, cap - Number(row.imported || 0));
   if (!capacity || !Number(row.auto || 0)) return null;
   return { capacity, auto: Number(row.auto), sig: String(row.auto) + '|' + String(row.newest || '') + '|' + String(row.imported || 0) };
+}
+
+// ---------- Two-tick split: fetch (tick 1) then judge and write (tick 2) ----------
+// Tick 1 reads only the monitor's small fields (settings, sources, seen URLs), picks the same most overdue source
+// run() would pick, fetches and parses its listing and at most `detailBudget` article pages exactly as run() does
+// (same seen/freshness/non-news/relevance/budget checks decide which pages are fetched), and stores the parsed
+// results in the rebuildable row `intake:v1:fetch`. It never writes the editorial document. Tick 2 replays that
+// record through the unchanged rules on the compact copy (leanScanStep with `replay`) and commits with the same
+// compare-and-swap UPDATE; the source's lastCheckedAt is saved only then.
+export const INTAKE_FETCH_KEY = 'intake:v1:fetch';
+export const FETCH_MAX_AGE_MS = 10 * 60 * 1000;
+export const FETCH_MAX_ATTEMPTS = 3;
+export const LEAN_FETCH_LOAD_SQL =
+  "SELECT json_extract(value,'$.newsMonitor.settings') AS settings, json_extract(value,'$.newsMonitor.sources') AS sources," +
+  " json_extract(value,'$.newsMonitor.seenUrls') AS seen, json_extract(value,'$.newsMonitor.mixCursor') AS mixCursor," +
+  " json_extract(value,'$.newsMonitor.sourceCycleCursor') AS sourceCycleCursor," +
+  " json_extract(value,'$.newsMonitor.monitorRecoveryVersion') AS mrv, json_extract(value,'$.newsMonitor.regionalCadenceVersion') AS rcv," +
+  " (SELECT json_group_array(json_extract(c.value,'$.id')) FROM json_each(app_state.value,'$.categories') c) AS categories" +
+  " FROM app_state WHERE key='db'";
+
+export async function leanFetchStep({ DB, newsMonitor, detailBudget = 2, now = Date.now() }) {
+  const row = await DB.prepare(LEAN_FETCH_LOAD_SQL).first();
+  if (!row) return { ok: false, reason: 'missing-newsroom-state' };
+  const settings = parse(row.settings, null), sources = parse(row.sources, null);
+  if (!settings || !Array.isArray(sources)) return { ok: false, reason: 'missing-newsroom-state' };
+  const prepared = {
+    categories: parse(row.categories, []).filter(Boolean).map(id => ({ id })),
+    articles: [],
+    newsMonitor: {
+      monitorRecoveryVersion: row.mrv, regionalCadenceVersion: row.rcv, settings, sources,
+      stats: { totalDiscovered: 0, totalAccepted: 0, totalRejected: 0, totalPublished: 0 },
+      seenUrls: parse(row.seen, []), queue: [], logs: [], mixCursor: row.mixCursor, sourceCycleCursor: row.sourceCycleCursor
+    }
+  };
+  const collect = { sourceId: '', seeds: null, details: {}, error: '' };
+  const result = await newsMonitor.run({ scheduled: true, prepared, lean: true, maxSources: 1, detailBudget, collect });
+  if (!result || (result.ok === false && result.reason)) return { ok: false, reason: result?.reason || 'fetch-failed' };
+  const sourceId = collect.sourceId || (result.activeSources || [])[0] || '';
+  if (!sourceId) return { ok: false, reason: 'no-source' };
+  const record = { v: 1, sourceId, fetchedAt: new Date(now).toISOString(), attempts: 0, error: collect.error || '', seeds: collect.seeds || [], details: collect.details };
+  const text = JSON.stringify(record);
+  await DB.prepare("INSERT INTO app_state(key,value,updated_at) VALUES(?1,?2,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at").bind(INTAKE_FETCH_KEY, text).run();
+  return { ok: true, staged: true, summary: { staged: sourceId, seeds: record.seeds.length, details: Object.keys(record.details).length, error: record.error ? record.error.slice(0, 60) : '', bytes: text.length } };
+}
+
+export async function readStagedFetch(DB) {
+  const row = await DB.prepare("SELECT value FROM app_state WHERE key=?1").bind(INTAKE_FETCH_KEY).first();
+  return row ? parse(row.value, null) : null;
+}
+export async function clearStagedFetch(DB) {
+  await DB.prepare("DELETE FROM app_state WHERE key=?1").bind(INTAKE_FETCH_KEY).run();
+}
+export function stagedUsable(rec, now = Date.now()) {
+  if (!rec || rec.v !== 1 || !rec.sourceId) return false;
+  const at = Date.parse(rec.fetchedAt || '');
+  if (!Number.isFinite(at) || now - at > FETCH_MAX_AGE_MS || now < at - 60000) return false;
+  return Number(rec.attempts || 0) < FETCH_MAX_ATTEMPTS;
+}
+
+/**
+ * One free-plan intake tick: a fresh staged fetch is judged and committed (tick 2); otherwise, when the monitor has
+ * a due source, it is fetched and staged (tick 1). A staged record that is too old, or failed three judging attempts
+ * (e.g. stopped at the CPU limit), is dropped and the source is fetched again.
+ */
+export async function leanIntakeTick({ DB, newsMonitor, monitorIdle = false, now = Date.now() }) {
+  const staged = await readStagedFetch(DB).catch(() => null);
+  if (staged) {
+    if (stagedUsable(staged, now)) {
+      // Count the attempt first, so a delivery stopped mid-way cannot retry the same record forever.
+      await DB.prepare("UPDATE app_state SET value=json_set(value,'$.attempts',COALESCE(json_extract(value,'$.attempts'),0)+1) WHERE key=?1").bind(INTAKE_FETCH_KEY).run();
+      const out = await leanScanStep({ DB, newsMonitor, replay: staged });
+      // Keep the record only when an editor's save beat the compare-and-swap; it is retried next tick.
+      const lostRace = out.committed === false && !out.reason;
+      if (!lostRace) await clearStagedFetch(DB);
+      return { phase: 'judge', ...out };
+    }
+    await clearStagedFetch(DB);
+    if (monitorIdle) return { phase: 'drop', ok: false, reason: 'stale-fetch' };
+  }
+  if (monitorIdle) return { phase: 'idle', ok: false, reason: 'not-due' };
+  const out = await leanFetchStep({ DB, newsMonitor, now });
+  return { phase: 'fetch', ...out };
 }

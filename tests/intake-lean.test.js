@@ -259,3 +259,102 @@ test('public index stamp ignores newsroom-monitor writes but sees article change
   const s3=await DB.prepare(sql).first();
   assert.notDeepEqual(s3,s1);
 });
+
+// ---------- two-tick split: fetch + stage, then judge + commit ----------
+for(const overdue of ['telegram','rss']){
+  test('split ('+overdue+'): fetch tick writes only intake:v1:fetch; judge tick == single-step lean result, with no network',async()=>{
+    const calls=installFetch();
+    const doc=baseDoc({overdue});
+    const DBa=await seed(JSON.parse(JSON.stringify(doc)));
+    const one=await lean.leanScanStep({DB:DBa,newsMonitor});
+    assert.equal(one.committed,true);
+    const single=(await readDoc(DBa)).newsMonitor;
+
+    calls.length=0;
+    const DB=await seed(JSON.parse(JSON.stringify(doc)));
+    const t1=await lean.leanIntakeTick({DB,newsMonitor});
+    assert.equal(t1.phase,'fetch');assert.equal(t1.staged,true);
+    assert.deepEqual(await readDoc(DB),doc,'the editorial document is untouched by the fetch tick');
+    const staged=await lean.readStagedFetch(DB);
+    assert.equal(staged.sourceId,overdue==='telegram'?'telegram-konarsandal':'isna-kerman');
+    assert.ok(calls.length>=1);
+    if(overdue==='rss')assert.ok(Object.keys(staged.details).length>=1&&Object.keys(staged.details).length<=2);
+
+    calls.length=0;
+    const t2=await lean.leanIntakeTick({DB,newsMonitor});
+    assert.equal(t2.phase,'judge');assert.equal(t2.committed,true,JSON.stringify(t2));
+    assert.equal(calls.length,0,'judge tick makes no network request');
+    assert.equal(await lean.readStagedFetch(DB),null,'record cleared after commit');
+    const after=await readDoc(DB);
+    for(const k of Object.keys(doc))if(k!=='newsMonitor')assert.deepEqual(after[k],doc[k],k);
+    const B=after.newsMonitor;
+    assert.deepEqual(norm(B.queue),norm(single.queue));
+    assert.deepEqual(B.seenUrls,single.seenUrls);
+    assert.deepEqual(norm(B.sources),norm(single.sources));
+    assert.deepEqual(norm(B.stats),norm(single.stats));
+    assert.deepEqual(norm(B.logs),norm(single.logs));
+    assert.deepEqual(norm(B.lastRunResult),norm(single.lastRunResult));
+  });
+}
+
+test('split: a source error is staged and judged like the original (lastError, one early retry)',async()=>{
+  globalThis.fetch=async()=>new Response('x',{status:403});
+  const DB=await seed(baseDoc({overdue:'telegram'}));
+  const t1=await lean.leanIntakeTick({DB,newsMonitor});
+  assert.equal(t1.phase,'fetch');assert.match(t1.summary.error,/HTTP 403/);
+  globalThis.fetch=async()=>{throw new Error('no network in judge tick');};
+  const t2=await lean.leanIntakeTick({DB,newsMonitor});
+  assert.equal(t2.committed,true,JSON.stringify(t2));
+  const s=(await readDoc(DB)).newsMonitor.sources.find(x=>x.id==='telegram-konarsandal');
+  assert.match(s.lastError,/HTTP 403/);assert.equal(s.retryPending,true);
+});
+
+test('split: stale or over-attempted records are dropped and refetched; a lost compare-and-swap keeps the record',async()=>{
+  installFetch();
+  const DB=await seed(baseDoc({overdue:'rss'}));
+  await lean.leanIntakeTick({DB,newsMonitor});
+  // too old
+  DB.raw.prepare("UPDATE app_state SET value=json_set(value,'$.fetchedAt',?) WHERE key='intake:v1:fetch'").run(new Date(Date.now()-11*60000).toISOString());
+  const t=await lean.leanIntakeTick({DB,newsMonitor});
+  assert.equal(t.phase,'fetch','stale record dropped, source fetched again');
+  // too many attempts
+  DB.raw.prepare("UPDATE app_state SET value=json_set(value,'$.attempts',3) WHERE key='intake:v1:fetch'").run();
+  assert.equal((await lean.leanIntakeTick({DB,newsMonitor})).phase,'fetch');
+  // idle monitor with a stale record: dropped, nothing fetched
+  DB.raw.prepare("UPDATE app_state SET value=json_set(value,'$.attempts',3) WHERE key='intake:v1:fetch'").run();
+  assert.equal((await lean.leanIntakeTick({DB,newsMonitor,monitorIdle:true})).reason,'stale-fetch');
+  assert.equal(await lean.readStagedFetch(DB),null);
+  // lost race
+  await lean.leanIntakeTick({DB,newsMonitor});
+  const real=DB.prepare.bind(DB);
+  const wrapped={...DB,prepare:sql=>{
+    if(/^UPDATE app_state SET updated_at=datetime\('now'\), value=json_set/.test(sql))DB.raw.prepare("UPDATE app_state SET updated_at='2026-12-31 20:00:09' WHERE key='db'").run();
+    return real(sql);
+  }};
+  const lost=await lean.leanIntakeTick({DB:wrapped,newsMonitor});
+  assert.equal(lost.phase,'judge');assert.equal(lost.committed,false);
+  const kept=await lean.readStagedFetch(DB);
+  assert.equal(kept.attempts,1);
+  const retry=await lean.leanIntakeTick({DB,newsMonitor});
+  assert.equal(retry.committed,true);
+  assert.equal(await lean.readStagedFetch(DB),null);
+});
+
+test('split: judge tick skips a detail page missing from the record (left unseen), idle monitor never fetches',async()=>{
+  installFetch();
+  const DB=await seed(baseDoc({overdue:'rss'}));
+  assert.equal((await lean.leanIntakeTick({DB,newsMonitor,monitorIdle:true})).reason,'not-due');
+  assert.equal(await lean.readStagedFetch(DB),null);
+  await lean.leanIntakeTick({DB,newsMonitor});
+  DB.raw.prepare("UPDATE app_state SET value=json_set(value,'$.details',json('{}')) WHERE key='intake:v1:fetch'").run();
+  const out=await lean.leanIntakeTick({DB,newsMonitor});
+  assert.equal(out.committed,true);
+  const m=(await readDoc(DB)).newsMonitor;
+  assert.ok(!m.seenUrls.some(u=>/isna\.ir\/news\/140501001/.test(u)),'skipped page stays unseen');
+});
+
+test('Worker wiring: split tick behind INTAKE_SPLIT_DISABLED, runs even when the monitor looks idle (to finish a staged record)',()=>{
+  assert.match(worker,/function splitEnabled\(\)\{return String\(env\.INTAKE_SPLIT_DISABLED\|\|""\)!=="1";\}/);
+  assert.match(worker,/leanIntakeTick\(\{DB:env\.DB,newsMonitor,monitorIdle\}\)/);
+  assert.match(worker,/scan=await leanIntakeScan\(pre\.monitorIdle\)/);
+});
