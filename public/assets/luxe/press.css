@@ -1,0 +1,339 @@
+/* Nabz Sardo — "Kerman Press" (design/taste-redesign, pass 2)
+   Loaded last, after nabz.css and taste.css. Pure CSS: no JavaScript, no server work.
+
+   Direction (written before the passes, per the unslop skill):
+   · Product   — the daily paper of Sardouiyeh, Jiroft and south Kerman, read mostly on phones.
+   · Character — confident, local, warm and exact.
+   · World     — Kerman's tilework: its glazed white ground, lapis and turquoise; Jiroft saffron; pomegranate.
+   · Moments   — the lead photograph, set large; typographic covers in the desk's own ink when a story has no photo.
+   · Signature — the heartbeat pulse: one thin saffron rule under the masthead and under each section head.
+
+   What this layer removes (flagged by Impeccable detect, Hallmark sloplint and the unslop signs list):
+   the animated colour-mesh scene, frosted glass on every surface, gradient borders, glossy app-icon logo tile,
+   floating glass "lenses" on covers, blurred photo washes behind the lead and the article, pill-shaped everything,
+   uniform 20–32px radii, large generic drop shadows, gradient numerals, pulsing dots, tilt-on-hover.
+
+   What replaces it: a glazed-tile white page (a cool tint of lapis, not the reflex cream), a solid lapis masthead band with a tile-border stripe, paper surfaces
+   with hairline rules, radii by size (4 · 8 · 12), one pomegranate accent for action, desk colours as ink,
+   and real photography first. Persian is never letter-spaced; font sizes keep var(--fs) for the a11y panel (#99). */
+
+:root{
+  --paper:#eef2f7;           /* glaze: the white ground of Kerman tilework, cooled toward lapis */
+  --paper-2:#fbfcfe;         /* card stock */
+  --paper-3:#e2e9f2;         /* sunk / hover / paper covers */
+  --rule:rgba(12,23,51,.14);
+  --rule-2:rgba(12,23,51,.08);
+  --ink:#0c1733;--ink-2:#2a3550;--ink-3:#4f5870;
+  --lapis:#1d3f8f;--lapis-deep:#15306f;--lapis-ink:#1a3384;
+  --firuzeh:#0f8a8a;--firuzeh-ink:#0b6464;
+  --saffron:#f2a541;--saffron-ink:#8a4a00;
+  --anar:#c8283f;--anar-deep:#a01d33;
+  --r-xl:12px;--r-lg:10px;--r-md:8px;--r-sm:6px;--r-xs:4px;
+  --sh-1:0 1px 2px rgba(12,23,51,.06);
+  --sh-2:0 1px 2px rgba(12,23,51,.06),0 8px 20px -14px rgba(12,23,51,.35);
+  --sh-3:var(--sh-2);
+  --hl:0 0 #0000;
+  --glass:var(--paper-2);--glass-hi:var(--paper-2);
+  --brand-grad:none;--royal-grad:none;--dusk-grad:none;
+  --tile:linear-gradient(90deg,var(--firuzeh) 0 33.34%,var(--saffron) 33.34% 66.67%,var(--anar) 66.67% 100%)
+}
+
+/* ---------- page ---------- */
+html{scrollbar-color:#9fb0c8 transparent}
+body{background:var(--paper);background-image:none;color:var(--ink);overflow-x:clip}
+html{overflow-x:clip}
+.nz-scene,.nz-ambient,.nz-lead__ambient,.nz-desk__glow,.nz-phead__art,.nz-cover__lens{display:none!important}
+:focus-visible{outline:3px solid var(--lapis);outline-offset:2px;border-radius:var(--r-xs)}
+.nz-masthead :focus-visible{outline-color:var(--saffron)}
+::selection{background:#fbd38d;color:var(--ink)}
+
+/* glass → paper, everywhere */
+.nz-glass{background:var(--paper-2);border:1px solid var(--rule);border-radius:var(--r-lg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.nz-glass::before{display:none}
+.nz-glass--read{background:var(--paper-2)}
+
+/* ---------- controls: radius by size, no pills, no gradients ---------- */
+.nz-btn{height:42px;padding:0 20px;border-radius:var(--r-md);font-weight:700;box-shadow:none;transition:background-color .2s,color .2s,border-color .2s}
+.nz-btn:hover,.nz-btn:active{transform:none}
+.nz-btn--glow{background:var(--anar);color:#fbfcfe;box-shadow:none}
+.nz-btn--glow:hover{background:var(--anar-deep);box-shadow:none}
+.nz-btn--ink{background:var(--lapis);color:#fbfcfe;box-shadow:none}
+.nz-btn--ink:hover{background:var(--lapis-deep)}
+.nz-btn--ghost{background:var(--paper-2);border-color:var(--rule);color:var(--ink)}
+.nz-btn--light{background:#fbfcfe;color:var(--lapis-ink);box-shadow:none}
+.nz-btn--line{background:transparent;border-color:rgba(251,252,254,.7);color:#fbfcfe}
+.nz-btn--line:hover{background:rgba(251,252,254,.12)}
+.nz-chip-glass{height:34px;padding:0 12px;border-radius:var(--r-sm);border:1px solid rgba(251,252,254,.28);background:rgba(251,252,254,.08);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;font-weight:600;color:#fbfcfe}
+.nz-chip-glass b{font-weight:600}
+.nz-live,.nz-ticker__label .nz-live{animation:none!important;box-shadow:none;width:7px;height:7px;background:var(--anar)}
+.nz-dot{background:var(--c,var(--lapis));box-shadow:none;width:9px;height:9px;border-radius:2px}
+.nz-flag{height:22px;border-radius:var(--r-xs);background:var(--anar)}
+
+/* ---------- masthead: a solid lapis band with a tile-border stripe ---------- */
+.nz-masthead{background:var(--lapis);color:#fbfcfe;padding:16px 0 0;position:relative}
+.nz-masthead::after{content:"";display:block;height:5px;background:var(--tile);margin-top:16px}
+.nz-mast__row{align-items:center}
+.nz-mast__brand{padding:4px 0 0}
+.nz-wordmark{font-weight:800;letter-spacing:0;line-height:1.15}
+.nz-wordmark a{gap:.22em}
+.nz-wordmark .nz-mark{width:.62em;height:.62em;filter:none;transform:translateY(.04em)}
+.nz-wordmark__text{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#fbfcfe;filter:none;text-shadow:none}
+.nz-mast__beat{color:var(--saffron);height:22px;max-width:520px;margin-top:2px}
+.nz-masthead:not(.nz-masthead--home) .nz-mast__beat{height:16px;max-width:380px}
+.nz-beat__line{stroke:currentColor;stroke-width:2;stroke-dasharray:none;animation:none;opacity:.95}
+.nz-beat__base,.nz-beat__glow{display:none}
+.nz-mast__motto{font-size:calc(15px*var(--fs,1));font-weight:500;color:#dde5f2;text-shadow:none;margin-top:2px}
+.nz-mast__clock [data-clock]{font-weight:700}
+.nz-search input{height:40px;border-radius:var(--r-md);border:1px solid rgba(251,252,254,.62);background:rgba(251,252,254,.1);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;color:#fbfcfe;transition:background-color .2s,border-color .2s}
+.nz-search input:focus{width:230px;background:rgba(251,252,254,.16);border-color:#fbfcfe;outline:3px solid var(--saffron);outline-offset:2px}
+.nz-search input::placeholder{color:#cfd9ea}
+.nz-search button{top:4px;left:4px;width:32px;height:32px;border-radius:var(--r-sm);background:#fbfcfe;color:var(--lapis-ink);box-shadow:none}
+.nz-mast__send{height:40px}
+
+/* ticker: a plain strip inside the band; pomegranate tab, no pill */
+.nz-ticker{height:44px;max-width:none;margin:16px 0 0;padding:0;border-radius:0;border:0;border-top:1px solid rgba(251,252,254,.2);background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;gap:16px}
+.nz-ticker__label{height:28px;padding:0 12px;border-radius:var(--r-xs);background:var(--anar);box-shadow:none;font-weight:700}
+.nz-ticker__label .nz-live{background:#fbfcfe}
+.nz-ticker__track a{color:#eef2f8;font-weight:500}
+.nz-ticker__track a:hover{color:#fbfcfe;text-decoration:underline;text-underline-offset:4px}
+.nz-ticker__track li::after{background:var(--saffron);border-radius:1px;width:5px;height:5px;opacity:1}
+.nz-ticker__toggle{width:30px;height:30px;border-radius:var(--r-sm);border:1px solid rgba(251,252,254,.3);background:transparent}
+.nz-ticker__toggle svg{stroke:#fbfcfe}
+
+/* section navigation: a paper bar between rules, the current desk underlined */
+.nz-nav{margin:0;top:0}
+.nz-nav__in{height:52px;padding:0;border-radius:0;border:0;border-bottom:1px solid var(--rule);background:var(--paper);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.nz-nav.is-stuck .nz-nav__in{box-shadow:0 1px 0 var(--rule),0 8px 16px -14px rgba(12,23,51,.4)}
+.nz-nav::before{content:"";position:absolute;inset:0;background:var(--paper);z-index:-1}
+.nz-nav__brand{font-weight:800;color:var(--ink)}
+.nz-nav__brand .nz-mark{width:26px;height:26px}
+.nz-nav__track{-webkit-mask-image:none;mask-image:none;gap:0}
+.nz-nav__track a{height:52px;padding:0 16px;border-radius:0;font-weight:600;color:var(--ink-2);background:none;box-shadow:inset 0 -3px 0 transparent;transition:color .2s,box-shadow .2s}
+.nz-nav__track a:hover{background:none;color:var(--ink);box-shadow:inset 0 -3px 0 var(--rule)}
+.nz-nav__track a[aria-current="page"]{color:var(--ink);background:none;font-weight:800;box-shadow:inset 0 -3px 0 var(--anar)}
+.nz-nav__search{border-radius:var(--r-sm);background:transparent;border:1px solid var(--rule)}
+
+/* ---------- section heads: a rule, a confident title, a plain link ---------- */
+.nz-section{margin-top:64px}
+.nz-shead{position:relative;align-items:baseline;padding-top:16px;border-top:2px solid var(--ink);margin-bottom:20px}
+.nz-shead::before{content:"";position:absolute;top:-2px;right:0;width:72px;height:4px;background:var(--c,var(--anar))}
+.nz-shead h2,.nz-glass .nz-shead h2{color:var(--ink);text-shadow:none;font-weight:800;gap:12px}
+.nz-shead p,.nz-glass .nz-shead p{color:var(--ink-3);text-shadow:none;opacity:1;font-weight:500}
+.nz-shead .nz-dot{display:none}
+.nz-more,.nz-glass .nz-more{height:auto;padding:0;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;color:var(--lapis-ink);font-weight:700}
+.nz-more:hover,.nz-glass .nz-more:hover{background:none;transform:none;text-decoration:underline;text-underline-offset:4px}
+
+/* kickers and meta: desk name in its ink, no glowing dots */
+.nz-kicker b{color:var(--c);font-weight:800}
+.nz-kicker b::before{display:none}
+.nz-meta{color:var(--ink-3)}
+
+/* ---------- figures and designed covers ---------- */
+.nz-fig{border-radius:var(--r-sm);background:var(--paper-3);transform:none}
+.nz-fig--photo::after{display:none}
+.nz-js .nz-fig img{transition:opacity .4s ease-out}
+.nz-cover{background:var(--c,var(--lapis));color:#fbfcfe;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:12px;padding:clamp(16px,3.2%,28px)}
+.nz-cover::before,.nz-cover::after{display:none}
+.nz-cover--paper{background:var(--paper-3);color:color-mix(in srgb,var(--c,var(--lapis)) 82%,#000);box-shadow:inset 0 0 0 1px var(--rule-2)}
+.nz-cover__desk{position:static;order:-1;margin-bottom:auto;height:auto;padding:0;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;font-size:calc(13px*var(--fs,1));font-weight:700;line-height:1.5;color:inherit;opacity:.92;letter-spacing:0}
+.nz-cover__rule{display:block;width:44px;height:3px;background:var(--saffron);border-radius:1px}
+.nz-cover--paper .nz-cover__rule{background:var(--c,var(--anar))}
+.nz-cover__word{position:static;font-weight:800;font-size:clamp(calc(28px*var(--fs,1)),3vw,calc(40px*var(--fs,1)));line-height:1.25;letter-spacing:0;color:inherit;text-shadow:none;background:none;-webkit-background-clip:border-box;background-clip:border-box;max-width:100%;overflow-wrap:anywhere}
+.nz-cover--lead .nz-cover__word,.nz-cover--banner .nz-cover__word{position:static;font-size:clamp(calc(44px*var(--fs,1)),6.4vw,calc(92px*var(--fs,1)));line-height:1.2}
+.nz-cover--lead .nz-cover__desk,.nz-cover--banner .nz-cover__desk{font-size:calc(15px*var(--fs,1))}
+.nz-cover--wide .nz-cover__word,.nz-cover--feature .nz-cover__word{font-size:clamp(calc(34px*var(--fs,1)),4vw,calc(54px*var(--fs,1)))}
+.nz-cover--thumb{justify-content:center;align-items:center;padding:8px;gap:8px}
+.nz-cover--thumb .nz-cover__desk{margin:0;order:0;font-size:calc(12px*var(--fs,1));text-align:center}
+.nz-cover--thumb .nz-cover__rule{width:20px;height:2px}
+
+/* ---------- home: the lead reads like a front page ---------- */
+.nz-top{grid-template-rows:auto;margin-top:28px;gap:32px;align-items:start}
+.nz-lead{height:auto;min-height:0;isolation:auto}
+.nz-lead__link{position:relative;inset:auto;display:flex;flex-direction:column;border-radius:0;box-shadow:none}
+.nz-lead .nz-fig--lead{position:relative;inset:auto;aspect-ratio:16/9;border-radius:var(--r-sm);box-shadow:none}
+.nz-lead .nz-fig--lead::after{display:none}
+/* no photo: the lead keeps a typographic band, not a screen-sized empty block */
+.nz-lead--type .nz-fig--lead{aspect-ratio:21/8}
+.nz-lead--type .nz-cover__word{font-size:clamp(calc(40px*var(--fs,1)),5vw,calc(72px*var(--fs,1)))}
+.nz-lead__link:hover .nz-fig img{transform:none}
+.nz-lead__glass{position:static;width:auto;margin:0;padding:20px 0 0;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;transform:none}
+.nz-lead__link:hover .nz-lead__glass{transform:none}
+.nz-lead__title{font-size:clamp(calc(26px*var(--fs,1)),2.6vw,calc(40px*var(--fs,1)));font-weight:800;line-height:1.5;text-wrap:balance}
+.nz-lead__link:hover .nz-lead__title{color:var(--lapis-ink)}
+.nz-lead__deck{font-size:calc(17px*var(--fs,1));line-height:1.95;max-width:58ch}
+.nz-card--feature .nz-card__deck,.nz-desk .nz-card__deck{max-width:60ch}
+.nz-lead__go{color:var(--lapis-ink);font-weight:700}
+.nz-top__latest{padding:0;background:none;border:0;border-radius:0;align-self:stretch}
+.nz-top__latest .nz-timeline{-webkit-mask-image:none;mask-image:none}
+.nz-mini-head{padding-top:12px;border-top:2px solid var(--ink);position:relative;margin-bottom:4px}
+.nz-mini-head::before{content:"";position:absolute;top:-2px;right:0;width:48px;height:4px;background:var(--anar)}
+.nz-mini-head h2{font-weight:800}
+.nz-mini-head h2 .nz-live{display:none}
+.nz-mini-head a{color:var(--lapis-ink)}
+.nz-timeline li+li{border-top:1px solid var(--rule)}
+.nz-timeline a{grid-template-columns:54px 1fr;border-radius:0;padding:12px 0}
+.nz-timeline a:hover{background:none}
+.nz-timeline a:hover .nz-timeline__h{color:var(--lapis-ink)}
+.nz-timeline__t time{height:auto;min-width:0;padding:2px 0 0;border-radius:0;background:none;border:0;box-shadow:none;justify-content:flex-start;color:var(--ink-3);font-weight:700}
+.nz-timeline__h{font-weight:600}
+
+/* desk chips: printed section tabs */
+.nz-desk-chips{gap:8px;margin-top:32px;padding:0 0 4px}
+.nz-chip{height:38px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--paper-2);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;font-weight:600;color:var(--ink);transition:border-color .2s,background-color .2s}
+.nz-chip:hover{transform:none;box-shadow:none;border-color:var(--c);background:var(--paper-2)}
+
+/* ---------- cards: paper stock, hairline, no tilt ---------- */
+.nz-card,.nz-card:hover{transform:none!important;border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--paper-2);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;transition:border-color .2s}
+.nz-card:hover{border-color:rgba(12,23,51,.3)}
+.nz-card::after,.nz-card::before{display:none}
+.nz-card:hover .nz-fig img{transform:none}
+.nz-card__link{padding:0}
+.nz-card .nz-fig{border-radius:var(--r-lg) var(--r-lg) 0 0}
+.nz-card__text{padding:16px 16px 16px}
+.nz-card__title{font-weight:700}
+.nz-card__link:hover .nz-card__title{color:var(--lapis-ink)}
+.nz-card--feature .nz-card__title{font-weight:800}
+.nz-card--inset{background:var(--paper-2);border-color:var(--rule);box-shadow:none}
+
+/* most read: numerals in ink, not a gradient */
+.nz-most{padding:0;background:none;border:0;border-radius:0}
+.nz-ranked{gap:0 24px}
+.nz-ranked a{border-radius:0;padding:16px 0;border-top:1px solid var(--rule)}
+.nz-ranked a:hover{background:none;transform:none}
+.nz-ranked a:hover b{color:var(--lapis-ink)}
+.nz-ranked__n{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--anar);font-weight:800;font-size:calc(44px*var(--fs,1));line-height:1;text-shadow:none;filter:none}
+
+/* desks: columns under a rule, not boxes inside boxes */
+.nz-desk{padding:0;background:none;border:0;border-radius:0}
+.nz-desks{row-gap:56px;column-gap:40px}
+.nz-card--inset .nz-fig--designed{aspect-ratio:3/1}
+.nz-row a{border-radius:0}
+.nz-row a:hover{background:none}
+.nz-row a:hover .nz-row__title{color:var(--lapis-ink)}
+.nz-row .nz-fig{border-radius:var(--r-xs)}
+
+/* regions: a solid band in the region's own colour, deepened for white type */
+.nz-region,.nz-region:hover{transform:none!important;padding:0 0 12px;border-radius:var(--r-lg);overflow:hidden;box-shadow:none}
+.nz-region__name{height:112px;border-radius:0;background:color-mix(in srgb,var(--g1,#1d3f8f) 70%,#0c1733);box-shadow:none;padding:16px 16px}
+.nz-region__name::before,.nz-region__name::after{display:none}
+.nz-region__name b{font-weight:800;text-shadow:none}
+.nz-region__name span{font-weight:600}
+.nz-region ul{padding:4px 16px 0}
+.nz-region li a:hover{color:var(--lapis-ink)}
+
+/* briefs */
+.nz-briefs{padding:0;background:none;border:0;border-radius:0}
+.nz-briefs__list time{color:var(--c,var(--lapis-ink));font-weight:700}
+
+/* call to action: one solid pomegranate panel */
+.nz-cta{background:var(--anar);border-radius:var(--r-xl);box-shadow:none;padding:40px 44px}
+.nz-cta::before,.nz-cta::after{display:none}
+.nz-cta__eyebrow{height:auto;padding:0;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-weight:700;color:#fde8c4}
+.nz-cta h2{font-weight:800}
+.nz-cta .nz-btn--light{color:var(--anar-deep)}
+
+/* footer: paper under a tile stripe */
+.nz-footer{margin-top:80px;padding-bottom:0;background:var(--paper-2);border-top:1px solid var(--rule)}
+.nz-footer::before{content:"";display:block;height:5px;background:var(--tile)}
+.nz-footer__glass{background:none;border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;padding:40px 0 24px}
+.nz-wordmark--sm{font-weight:800}
+.nz-wordmark--sm .nz-mark{width:34px;height:34px}
+.nz-wordmark--sm .nz-wordmark__text{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--ink);-webkit-text-fill-color:currentColor}
+.nz-footer h3{font-weight:800}
+.nz-footer nav a:hover{color:var(--lapis-ink);text-decoration:underline;text-underline-offset:4px}
+
+/* ---------- listing pages ---------- */
+.nz-phead{min-height:0;padding:28px 32px;border-radius:var(--r-lg);border-top:4px solid var(--c,var(--lapis))}
+.nz-phead__eyebrow{font-weight:700}
+.nz-phead h1{font-weight:800}
+.nz-phead__count .nz-chip-glass{color:var(--ink);background:var(--paper);border-color:var(--rule);border-radius:var(--r-sm)}
+.nz-filters input,.nz-filters select{border-radius:var(--r-md);background:var(--paper-2);border-color:#7d879c}
+.nz-filters input:focus,.nz-filters select:focus{border-color:var(--lapis);box-shadow:none;outline:3px solid var(--lapis);outline-offset:1px}
+.nz-pg a,.nz-pg span{border-radius:var(--r-sm);background:var(--paper-2);border:1px solid var(--rule);box-shadow:none;color:var(--ink);-webkit-backdrop-filter:none;backdrop-filter:none}
+.nz-pg a:hover{background:var(--paper-3)}
+.nz-pg .nz-pg__cur{background:var(--lapis);color:#fbfcfe;border-color:var(--lapis)}
+.nz-pg .nz-pg__gap{background:none;border:0;color:var(--ink-3)}
+.nz-empty{color:var(--ink-2)}
+
+/* ---------- article ---------- */
+.nz-progress i{background:var(--anar)}
+.nz-art__head{padding:32px 36px 28px;border-radius:var(--r-lg)}
+.nz-kicker--link{height:30px;padding:0 12px;border-radius:var(--r-sm);background:var(--paper);border:1px solid var(--rule)}
+.nz-art__title{font-weight:800;line-height:1.55}
+.nz-art__meta>*{height:30px;padding:0 12px;border-radius:var(--r-sm);background:var(--paper);border:1px solid var(--rule-2);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.nz-art__meta .nz-byline{font-weight:700}
+.nz-art__hero .nz-fig--banner,.nz-art__hero--designed{border-radius:var(--r-md);box-shadow:none}
+.nz-art__hero--designed,.nz-art__hero .nz-fig--designed{aspect-ratio:21/8}
+.nz-art__hero figcaption{color:var(--ink-3);text-shadow:none;opacity:1;font-size:calc(13.5px*var(--fs,1))}
+.nz-art__video video{border-radius:var(--r-md);box-shadow:none}
+.nz-share{padding:8px;border-radius:var(--r-lg);border:1px solid var(--rule);background:var(--paper-2);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.nz-share__btn{border-radius:var(--r-sm);background:var(--paper);border-color:var(--rule);box-shadow:none;transition:background-color .2s,border-color .2s}
+.nz-share__btn:hover{transform:none;background:var(--paper-3)}
+.nz-share__btn--studio,.nz-share__btn--studio:hover{background:var(--anar);border-color:var(--anar);color:#fbfcfe;box-shadow:none}
+.nz-share__btn--studio:hover{background:var(--anar-deep)}
+.nz-share__btn--main,.nz-share__btn--main:hover{background:var(--lapis);border-color:var(--lapis);color:#fbfcfe}
+.nz-art__body{border-radius:var(--r-lg)}
+.nz-prose p{color:#1a2440}
+.nz-prose a{color:var(--lapis-ink)}
+.nz-art__illus-img{border-radius:var(--r-sm);box-shadow:none}
+.nz-badge-art{border-radius:var(--r-xs);-webkit-backdrop-filter:none;backdrop-filter:none}
+.nz-gallery img{border-radius:var(--r-xs)}
+.nz-art__note a{color:var(--lapis-ink)}
+.nz-rail-box{border-radius:var(--r-lg)}
+.nz-rail-box .nz-ranked a{border-top:1px solid var(--rule)}
+.nz-rail-box .nz-ranked__n{font-size:calc(30px*var(--fs,1))}
+
+/* static pages, 404 */
+.nz-facts div{border-radius:var(--r-md);background:var(--paper);border:1px solid var(--rule-2)}
+.nz-facts b{color:var(--lapis-ink)}
+.nz-404__code{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--anar);-webkit-text-fill-color:currentColor}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .nz-top{gap:28px}
+}
+@media (max-width:760px){
+  :root{--gap:16px}
+  .nz-masthead{padding-top:12px}
+  .nz-masthead::after{margin-top:12px}
+  .nz-wordmark{font-size:clamp(calc(40px*var(--fs,1)),12vw,calc(54px*var(--fs,1)))}
+  .nz-mast__beat{height:18px}
+  .nz-mast__send{height:36px}
+  .nz-mast__date .nz-chip-glass{height:32px}
+  .nz-ticker{height:42px;margin-top:12px}
+  .nz-ticker__label{height:26px}
+  .nz-nav{margin:0}
+  .nz-nav__in{height:48px;border-radius:0}
+  .nz-nav__track a{height:48px;padding:0 11px}
+  .nz-section{margin-top:44px}
+  .nz-top{margin-top:16px}
+  .nz-lead .nz-fig--lead{aspect-ratio:4/3;box-shadow:none}
+  .nz-lead--type .nz-fig--lead{aspect-ratio:16/9}
+  .nz-lead--type .nz-cover__word{font-size:calc(38px*var(--fs,1))}
+  .nz-lead__glass{position:static;margin:0;padding:16px 0 0}
+  .nz-lead__title{font-size:calc(24px*var(--fs,1));line-height:1.6}
+  .nz-lead__deck{font-size:calc(15.5px*var(--fs,1))}
+  .nz-top__latest{padding:0}
+  .nz-card .nz-fig{border-radius:var(--r-md) var(--r-md) 0 0}
+  .nz-bento>.nz-card:not(.nz-card--feature),.nz-grid3>.nz-card,.nz-card--side{border-radius:var(--r-md)}
+  .nz-bento>.nz-card:not(.nz-card--feature) .nz-card__link,.nz-grid3>.nz-card .nz-card__link,.nz-card--side .nz-card__link{padding:12px}
+  .nz-bento>.nz-card:not(.nz-card--feature) .nz-fig,.nz-grid3>.nz-card .nz-fig,.nz-card--side .nz-fig{border-radius:var(--r-sm)}
+  .nz-bento>.nz-card:not(.nz-card--feature) .nz-cover__word,.nz-grid3>.nz-card .nz-cover__word,.nz-card--side .nz-cover__word{font-size:calc(18px*var(--fs,1))}
+  .nz-bento>.nz-card:not(.nz-card--feature) .nz-cover,.nz-grid3>.nz-card .nz-cover,.nz-card--side .nz-cover{padding:12px;gap:8px}
+  .nz-bento>.nz-card:not(.nz-card--feature) .nz-cover__rule,.nz-grid3>.nz-card .nz-cover__rule,.nz-card--side .nz-cover__rule{width:24px;height:2px}
+  .nz-ranked__n{font-size:calc(34px*var(--fs,1))}
+  .nz-desks{row-gap:40px}
+  .nz-art__hero--designed,.nz-art__hero .nz-fig--designed{aspect-ratio:16/9}
+  .nz-region__name{height:92px;padding:12px}
+  .nz-region ul{padding:2px 12px 0}
+  .nz-cta{padding:28px 24px}
+  .nz-footer__glass{padding:28px 0 20px}
+  .nz-phead{padding:20px 20px}
+  .nz-art__head{padding:24px 20px 20px}
+  .nz-art__hero .nz-fig--banner,.nz-art__hero--designed{border-radius:var(--r-sm)}
+}
+
+/* ---------- preferences ---------- */
+@media (prefers-reduced-transparency:reduce){
+  .nz-nav__in,.nz-share,.nz-footer__glass{background:var(--paper)}
+}
