@@ -154,26 +154,3 @@ and Firefox.
   button.
 - The `/all-news` page-head art keeps its old three stops in `render.mjs` to avoid a merge conflict with PR #101;
   recolour it after #101 lands.
-
-## 11. Pass 2 — "Kerman Press" (public/assets/luxe/press.css)
-
-The owner found pass 1 still read as AI-made. Pass 2 keeps the colour and the regional palette and removes the
-glass. Audited with Impeccable `detect` (7 findings → 1, the owner's headline ticker), Hallmark `sloplint`
-render checks (21 empty gradient "pictures" and 10 over-gradient contrast drops → 0) and the unslop signs list.
-
-- **Ground.** Glaze white `#eef2f7`, the white of Kerman tilework cooled toward lapis (not the reflex cream).
-  Cards `#fbfcfe` with a 1px hairline. No mesh, no blobs, no blurred photo washes, no backdrop blur.
-- **Masthead.** A solid lapis band, white Vazirmatn 800 wordmark (never letter-spaced), one thin saffron heartbeat
-  rule, and a three-colour tile stripe (turquoise · saffron · pomegranate) under the band and above the footer.
-- **Mark.** A flat pomegranate disc with a white pulse line. No gradient, gloss or app-icon tile.
-- **Navigation.** A paper bar between rules; the current desk is underlined in pomegranate, not a pill.
-- **Section heads.** A 2px ink rule with a 72px bar in the desk's colour, an 800-weight title and a plain text link.
-- **Radii by size.** 4 (thumbnails, tags) · 6 (photos, controls inside bars) · 8 (buttons) · 10–12 (cards, panels).
-- **Covers without a photo.** An editorial typographic card: the desk's deep ink (AA with white) or glazed paper
-  with the desk's ink, the desk name, a short saffron rule and the place set large. No lenses, motifs or AI art.
-  The lead and article use a wide 21:8 band so an empty cover never fills the first screen.
-- **Accent.** Pomegranate for action (send news, studio, current nav, flags); lapis for links and pagination.
-- **Motion.** No pulsing dots, tilt, sweep or hover lift. The ticker keeps its pause button and stops under
-  reduced motion.
-- **Accessibility.** Font sizes are `calc(Npx*var(--fs,1))` so the text-size setting (PR #99) still scales;
-  focus is a 3px outline; no `!important` except to hide retired decoration.

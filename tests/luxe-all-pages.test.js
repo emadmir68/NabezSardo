@@ -13,7 +13,7 @@ const sample=[
 let R;
 test.before(async()=>{R=await import('../src/luxe/render.mjs');});
 const render=(p,q='',extra={})=>R.renderLuxe(p,new URLSearchParams(q),{articles:sample,now:new Date('2026-12-28T16:00:00Z'),...extra});
-const visionShell=html=>{assert.match(html,/\/assets\/luxe\/press\.css/);assert.doesNotMatch(html,/class="nz-scene"/);assert.match(html,/class="nz-masthead/);assert.match(html,/\/assets\/luxe\/nabz\.css/);assert.match(html,/class="nz-footer"/);assert.match(html,/<html lang="fa" dir="rtl">/);};
+const visionShell=html=>{assert.match(html,/class="nz-scene"/);assert.match(html,/class="nz-masthead/);assert.match(html,/\/assets\/luxe\/nabz\.css/);assert.match(html,/class="nz-footer"/);assert.match(html,/<html lang="fa" dir="rtl">/);};
 
 test('contact page is Vision Glass and keeps the contact form contract',()=>{
   const {html,status}=render('/contact','',{articles:[]});

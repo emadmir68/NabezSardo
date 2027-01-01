@@ -7,13 +7,13 @@ import {
   persianDate, persianWeekdayDate, relativeTime, photoOf, hashOf, storyUrl, normalizeForSearch, clip,
   readableParagraphs, sortByDate, findArticle, faDigits
 } from './data.mjs';
-import { LOGO_MARK, PULSE_LINE } from './art.mjs';
+import { MOTIF_SPRITE, LOGO_MARK, MOTIFS, PULSE_LINE } from './art.mjs';
 
 // Display typography for headlines and decks: Persian digits and no space after a time colon (9:30).
 const fixColon = s => String(s || '').replace(/(\d)\s*:\s+(?=\d)/g, '$1:');
 const T = s => faDigits(fixColon(s));
 
-export const LUXE_VERSION = 'vision-glass-2027-press-01';
+export const LUXE_VERSION = 'vision-glass-2027-01';
 const SITE = 'https://nabzesardo.ir';
 const NAV = [
   { href: '/', label: 'صفحه نخست', key: 'home' },
@@ -65,16 +65,18 @@ function placeOf(a) {
   return a.locationLabel || (reg ? reg.name : '');
 }
 
-// The designed cover for a story without a usable photo: an editorial typographic card, like a section
-// front in a printed paper. The desk's own deep ink (AA with white) or warm paper with the desk's ink,
-// the desk name as a kicker, a short saffron rule and the dateline (place) set large. No decoration.
+// The designed glass cover: the desk's three-colour light field, two floating glass lenses, a fine
+// abstract line motif and the dateline (place) set large. Every story gets its own composition.
 function cover(a, ctx, size) {
   const c = categoryOf(a);
   const h = hashOf(a.id || fa(a.title));
   const place = placeOf(a);
-  const tone = size === 'thumb' ? 'paper' : size === 'lead' || size === 'banner' || (h >>> 4) % 3 === 0 ? 'ink' : 'paper';
-  const word = size === 'thumb' ? '' : `<span class="nz-cover__word">${esc(place || c.name)}</span>`;
-  return `<div class="nz-cover nz-cover--${size} nz-cover--${tone}" style="--c:${c.color}" aria-hidden="true"><span class="nz-cover__desk">${esc(c.name)}</span><i class="nz-cover__rule"></i>${word}</div>`;
+  const motif = size === 'banner' || size === 'lead' ? c.motif : (h >>> 5) % 3 === 0 ? c.motif : MOTIFS[(h >>> 9) % MOTIFS.length];
+  const style = `${gvars(c.g)};--gx:${12 + ((h >>> 11) % 60)}%;--gy:${8 + ((h >>> 3) % 40)}%;--ox:${8 + ((h >>> 17) % 55)}%;--oy:${-18 + ((h >>> 21) % 30)}%;--os:${(0.86 + ((h >>> 7) % 5) * 0.07).toFixed(2)};--rot:${-20 + ((h >>> 13) % 16)}deg`;
+  const vb = size === 'thumb' ? '300 40 300 200' : size === 'card' ? '160 20 440 293' : '0 0 600 400';
+  const word = size === 'thumb' ? '' : `<span class="nz-cover__word" aria-hidden="true">${esc(place || c.name)}</span>`;
+  const desk = size === 'thumb' ? '' : `<span class="nz-cover__desk" aria-hidden="true">${esc(c.name)}</span>`;
+  return `<div class="nz-cover nz-cover--${size}" style="${style}" data-motif="${motif}"><i class="nz-cover__lens"></i><i class="nz-cover__lens nz-cover__lens--2"></i><svg class="nz-cover__art" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href="#nz-${motif}" width="600" height="400"/></svg>${desk}${word}</div>`;
 }
 
 const MIN_W = { lead: 560, wide: 420, card: 300, feature: 460, thumb: 110, banner: 720 };
@@ -105,7 +107,9 @@ function storyLead(a, ctx, { eager = true } = {}) {
   const src = photo(a, ctx);
   const c = categoryOf(a);
   const text = `${kicker(a)}<h2 class="nz-lead__title">${esc(T(fa(a.title)))}</h2>${deck ? `<p class="nz-lead__deck">${esc(T(deck))}</p>` : ''}<div class="nz-meta">${timeTag(d, ctx.now)}${a.isBreaking ? '<span class="nz-flag">فوری</span>' : ''}<span class="nz-lead__go" aria-hidden="true">ادامه خبر${ARROW}</span></div>`;
-  return `<article class="nz-lead${src ? '' : ' nz-lead--type'}" style="${deskVars(c)}"><a class="nz-lead__link" href="${storyUrl(a)}">${figure(a, ctx, 'lead', { eager })}<div class="nz-lead__glass">${text}</div></a></article>`;
+  // The lead's light: a blurred, saturated copy of its photo (or its desk colours) glows behind the card.
+  const ambient = src ? `<div class="nz-lead__ambient" style="background-image:${cssUrl(src)}" aria-hidden="true"></div>` : `<div class="nz-lead__ambient nz-lead__ambient--desk" style="${gvars(c.g)}" aria-hidden="true"></div>`;
+  return `<article class="nz-lead${src ? '' : ' nz-lead--type'}" style="${deskVars(c)}">${ambient}<a class="nz-lead__link" href="${storyUrl(a)}">${figure(a, ctx, 'lead', { eager })}<div class="nz-lead__glass">${text}</div></a></article>`;
 }
 function storyCard(a, ctx, { size = 'card', deck = 0, cls = '' } = {}) {
   const d = parseDate(a.publishedAt);
@@ -217,11 +221,12 @@ function page(ctx, { title, description = '', canonical = '/', active = '', body
 ${FONTS.map(f => `<link rel="preload" href="${assetUrl(ctx, 'fonts/' + f)}" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="${assetUrl(ctx, 'nabz.css')}">
 <link rel="stylesheet" href="${assetUrl(ctx, 'taste.css')}">
-<link rel="stylesheet" href="${assetUrl(ctx, 'press.css')}">
 ${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body class="nz ${bodyClass}">
+<div class="nz-scene" aria-hidden="true"><i class="nz-scene__blob nz-scene__blob--a"></i><i class="nz-scene__blob nz-scene__blob--b"></i><i class="nz-scene__blob nz-scene__blob--c"></i><i class="nz-scene__blob nz-scene__blob--d"></i><i class="nz-scene__grain"></i></div>
 ${ambient}
+${MOTIF_SPRITE}
 ${masthead(ctx, active, isHome)}
 <main id="main" class="nz-main">${body}</main>
 ${footer(ctx)}
@@ -281,16 +286,16 @@ function home(ctx) {
     const [first, ...rest] = items;
     // An odd last desk spans the full row, so the grid never leaves a hole.
     const full = desks.length % 2 === 1 && k === desks.length - 1;
-    return `<section class="nz-desk nz-glass${full ? ' nz-desk--full' : ''}" style="${deskVars(c)}" aria-labelledby="nz-desk-${c.id}">${sectionHead(c.name, { href: '/category/' + c.slug, link: 'همه', c, id: 'nz-desk-' + c.id })}${storyCard(first, ctx, { size: 'wide', deck: 140, cls: 'nz-card--inset' })}<ul class="nz-rows">${rest.slice(0, 3).map(a => storyRow(a, ctx)).join('')}</ul></section>`;
+    return `<section class="nz-desk nz-glass${full ? ' nz-desk--full' : ''}" style="${deskVars(c)}" aria-labelledby="nz-desk-${c.id}"><i class="nz-desk__glow" aria-hidden="true"></i>${sectionHead(c.name, { href: '/category/' + c.slug, link: 'همه', c, id: 'nz-desk-' + c.id })}${storyCard(first, ctx, { size: 'wide', deck: 140, cls: 'nz-card--inset' })}<ul class="nz-rows">${rest.slice(0, 3).map(a => storyRow(a, ctx)).join('')}</ul></section>`;
   }).join('');
 
   const regionCols = REGIONS.map(r => ({ r, items: list.filter(a => a.region === r.id) })).filter(x => x.items.length);
-  const regions = regionCols.length >= 2 ? `<section class="nz-wrap nz-section" aria-labelledby="nz-reg-h">${sectionHead('از شهرهای جنوب کرمان', { id: 'nz-reg-h', sub: 'خبرهای هر شهر، جدا و مرتب' })}<div class="nz-regions">${regionCols.map(({ r, items }) => `<div class="nz-region nz-glass" data-tilt style="${gvars(r.g)}"><a class="nz-region__name" href="/local/${r.slug}"><b>${esc(r.name)}</b><span>${faDigits(items.length)} خبر</span></a><ul>${items.slice(0, 3).map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${esc(T(fa(a.title)))}</a>${timeTag(d, ctx.now, 'stamp')}</li>`; }).join('')}</ul></div>`).join('')}</div></section>` : '';
+  const regions = regionCols.length >= 2 ? `<section class="nz-wrap nz-section" aria-labelledby="nz-reg-h">${sectionHead('از شهرهای جنوب کرمان', { id: 'nz-reg-h', sub: 'خبرهای هر شهر، جدا و مرتب' })}<div class="nz-regions">${regionCols.map(({ r, items }) => `<div class="nz-region nz-glass" data-tilt style="${gvars(r.g)}"><a class="nz-region__name" href="/local/${r.slug}"><i class="nz-cover__lens" aria-hidden="true"></i><b>${esc(r.name)}</b><span>${faDigits(items.length)} خبر</span></a><ul>${items.slice(0, 3).map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${esc(T(fa(a.title)))}</a>${timeTag(d, ctx.now, 'stamp')}</li>`; }).join('')}</ul></div>`).join('')}</div></section>` : '';
 
   const sn = CATEGORIES.find(c => c.id === 'short-news');
   const short = briefs.length >= 3 ? `<section class="nz-wrap nz-section" aria-labelledby="nz-brief-h"><div class="nz-glass nz-briefs">${sectionHead('خبر کوتاه', { href: '/category/short-news', id: 'nz-brief-h', c: sn })}<ol class="nz-briefs__list">${briefs.map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${timeTag(d, ctx.now, 'stamp')}<span>${esc(T(fa(a.title)))}</span></a></li>`; }).join('')}</ol></div></section>` : '';
 
-  const cta = `<section class="nz-wrap nz-section"><div class="nz-cta"><div class="nz-cta__text"><span class="nz-cta__eyebrow">خبرنگار مردمی</span><h2>خبری دیده‌اید؟ برای ما بفرستید.</h2><p>عکس، ویدئو یا گزارش خود را برای تحریریه نبض ساردو بفرستید؛ پس از راستی‌آزمایی منتشر می‌شود.</p></div><div class="nz-cta__actions"><a class="nz-btn nz-btn--light" href="/send-news">ارسال خبر مردمی</a><a class="nz-btn nz-btn--line" href="/contact">تماس با تحریریه</a></div></div></section>`;
+  const cta = `<section class="nz-wrap nz-section"><div class="nz-cta"><i class="nz-cover__lens" aria-hidden="true"></i><i class="nz-cover__lens nz-cover__lens--2" aria-hidden="true"></i><div class="nz-cta__text"><span class="nz-cta__eyebrow">خبرنگار مردمی</span><h2>خبری دیده‌اید؟ برای ما بفرستید.</h2><p>عکس، ویدئو یا گزارش خود را برای تحریریه نبض ساردو بفرستید؛ پس از راستی‌آزمایی منتشر می‌شود.</p></div><div class="nz-cta__actions"><a class="nz-btn nz-btn--light" href="/send-news">ارسال خبر مردمی</a><a class="nz-btn nz-btn--line" href="/contact">تماس با تحریریه</a></div></div></section>`;
 
   const body = `${top}${chips}${bento}${most}${deskHtml ? `<div class="nz-wrap nz-section nz-desks">${deskHtml}</div>` : ''}${regions}${short}${cta}`;
   return page(ctx, {
@@ -318,7 +323,7 @@ function pagination(base, params, pageNo, pages) {
 function pageHead({ title, eyebrow, intro = '', c = null, g = null, crumbs = [], extra = '' }) {
   const cr = [['/', 'خانه'], ...crumbs].map(([h, t], i, arr) => i === arr.length - 1 && !h ? `<span>${esc(t)}</span>` : `<a href="${h}">${esc(t)}</a>`).join('<span aria-hidden="true">/</span>');
   const style = c ? ` style="${deskVars(c)}"` : g ? ` style="${gvars(g)}"` : '';
-  return `<section class="nz-wrap nz-phead-wrap"><div class="nz-phead nz-glass"${style}><nav class="nz-crumbs" aria-label="مسیر">${cr}</nav>${eyebrow ? `<span class="nz-phead__eyebrow">${esc(eyebrow)}</span>` : ''}<h1>${esc(title)}</h1>${intro ? `<p class="nz-phead__intro">${esc(intro)}</p>` : ''}${extra}</div></section>`;
+  return `<section class="nz-wrap nz-phead-wrap"><div class="nz-phead nz-glass"${style}><div class="nz-phead__art" aria-hidden="true"><i class="nz-cover__lens"></i><i class="nz-cover__lens nz-cover__lens--2"></i></div><nav class="nz-crumbs" aria-label="مسیر">${cr}</nav>${eyebrow ? `<span class="nz-phead__eyebrow">${esc(eyebrow)}</span>` : ''}<h1>${esc(title)}</h1>${intro ? `<p class="nz-phead__intro">${esc(intro)}</p>` : ''}${extra}</div></section>`;
 }
 
 function listingPage(ctx, { title, eyebrow, intro, items, canonical, active, base, params = {}, filters = '', c = null, g = null }) {
@@ -589,7 +594,7 @@ function followUpPage(ctx) {
 }
 
 function hubTile({ href, name, count, items, style, ctx }) {
-  return `<div class="nz-region nz-glass" data-tilt style="${style}"><a class="nz-region__name" href="${href}"><b>${esc(name)}</b><span>${faDigits(count)} خبر</span></a><ul>${items.slice(0, 3).map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${esc(T(fa(a.title)))}</a>${timeTag(d, ctx.now, 'stamp')}</li>`; }).join('') || '<li><span class="nz-meta">هنوز خبری ثبت نشده است.</span></li>'}</ul></div>`;
+  return `<div class="nz-region nz-glass" data-tilt style="${style}"><a class="nz-region__name" href="${href}"><i class="nz-cover__lens" aria-hidden="true"></i><b>${esc(name)}</b><span>${faDigits(count)} خبر</span></a><ul>${items.slice(0, 3).map(a => { const d = parseDate(a.publishedAt); return `<li><a href="${storyUrl(a)}">${esc(T(fa(a.title)))}</a>${timeTag(d, ctx.now, 'stamp')}</li>`; }).join('') || '<li><span class="nz-meta">هنوز خبری ثبت نشده است.</span></li>'}</ul></div>`;
 }
 function regionsHub(ctx) {
   const tiles = REGIONS.map(r => { const items = ctx.latest.filter(a => a.region === r.id); return hubTile({ href: '/local/' + r.slug, name: r.name, count: items.length, items, style: gvars(r.g), ctx }); }).join('');

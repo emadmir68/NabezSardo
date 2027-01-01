@@ -34,9 +34,8 @@ test('home is fully server-rendered: luminous masthead wordmark h1 with heartbea
 });
 test('the living scene: animated mesh light behind layered glass, paused while scrolling',()=>{
   const {html}=render('/');
-  // Kerman Press (pass 2): the animated mesh is no longer emitted; press.css paints plain plaster.
-  assert.doesNotMatch(html,/class="nz-scene"/);
-  assert.equal((html.match(/nz-scene__blob--/g)||[]).length,0);
+  assert.match(html,/<div class="nz-scene" aria-hidden="true">/);
+  assert.equal((html.match(/nz-scene__blob--/g)||[]).length,4);
   assert.match(css,/@keyframes nz-drift/);
   assert.match(css,/backdrop-filter:var\(--blur\)/);
   assert.match(css,/--blur:blur\(\d+px\) saturate\(/);
@@ -47,7 +46,7 @@ test('home has the spatial architecture: immersive lead with ambient light, late
   const {html}=render('/');
   assert.match(html,/class="nz-top nz-wrap"/);
   assert.match(html,/class="nz-lead/);
-  assert.doesNotMatch(html,/class="nz-lead__ambient/);
+  assert.match(html,/class="nz-lead__ambient/);
   assert.match(html,/class="nz-lead__glass"/);
   assert.match(html,/class="nz-timeline"/);
   assert.match(html,/<time datetime="[^"]+"[^>]*>[۰-۹]{2}:[۰-۹]{2}<\/time>/);
@@ -73,9 +72,8 @@ test('AI illustrations are never covers: designed glass covers instead, no svg p
   const {html}=render('/all-news');
   assert.match(html,/nz-fig--designed/);
   assert.match(html,/class="nz-cover nz-cover--/);
-  assert.match(html,/class="nz-cover__word"/);
-  assert.match(html,/class="nz-cover__rule"/);
-  assert.doesNotMatch(html,/nz-cover__lens|<use href="#nz-/);
+  assert.match(html,/class="nz-cover__lens"/);
+  assert.match(html,/<use href="#nz-[a-z]+"/);
   assert.doesNotMatch(html,/auto-cover-1\.svg/);
   assert.doesNotMatch(html,/ns-art-v1\.jpg/);
 });
@@ -83,8 +81,7 @@ test('a story without a photo leads with its designed glass cover and desk-colou
   const only=[sample[1],{...sample[0],coverImage:'',id:'z9',shortCode:'zzz'}];
   const {html}=R.renderLuxe('/',new URLSearchParams(),{articles:only,now});
   assert.match(html,/class="nz-lead nz-lead--type"/);
-  assert.match(html,/class="nz-cover nz-cover--lead nz-cover--ink"/);
-  assert.doesNotMatch(html,/nz-lead__ambient/);
+  assert.match(html,/nz-lead__ambient--desk/);
 });
 test('blank uploads named by the host fall back to the designed cover; tiny or flat photos are judged in the browser',()=>{
   const {html}=render('/','',{blank:new Set(['/uploads/featured-x.jpg'])});
