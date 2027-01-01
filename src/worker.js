@@ -18,8 +18,24 @@ import publishing from "../lib/publishing-state.js";
 import newsMonitor from "../lib/news-monitor.js";
 import { generateOne, publishedArt, withArt } from "./editorial-generator.mjs";
 import { renderLuxe, errorLuxe, searchQueryOf } from "./luxe/render.mjs";
-import { leanScanStep, leanAutoPublishSignal, leanIntakeTick } from "./intake-lean.mjs";
-import { refreshPublicIndex, loadPublicIndex, loadPublicArticle, storyGoneStatus, searchPublicIds, fullArticlesJson, readDerivedRow, resetPublicIndexMemo, KEYS as PUBLIC_INDEX_KEYS } from "./public-index.mjs";
+import { leanScanStep, leanAutoPublishProbe, leanIntakeTick } from "./intake-lean.mjs";
+import { countingD1, readBudget, budgetMark, budgetSince, d1Limited, isD1LimitError, noteD1Error, stampOf, docStats, scheduledDueFrom, rememberSignal, signalKnownEmpty, slotIndex } from "./read-budget.mjs";
+import { refreshPublicIndex, loadPublicIndex, loadPublicArticle, storyGoneStatus, searchPublicIds, fullArticlesJson, readDerivedRow, resetPublicIndexMemo, lastPublicIndex, KEYS as PUBLIC_INDEX_KEYS } from "./public-index.mjs";
+// Every D1 statement goes through one counting wrapper (src/read-budget.mjs): rows read/written per invocation
+// are logged as "d1-budget" lines so the daily row-read use can be estimated, and the daily-limit error is seen.
+let countedRawDb=null,countedDb=null;
+function D1(){
+  const raw=env.DB;
+  if(!raw)return raw;
+  if(raw!==countedRawDb){countedRawDb=raw;countedDb=countingD1(raw);}
+  return countedDb;
+}
+function logBudget(label,mark,extra){
+  const d=budgetSince(mark);
+  if(!d.queries&&!extra)return d;
+  console.log("d1-budget",JSON.stringify({at:label,q:d.queries,read:d.rowsRead,written:d.rowsWritten,ms:d.ms,isolateRead:readBudget.rowsRead,limited:d1Limited()||undefined,...(extra||{})}));
+  return d;
+}
 let stateSerial=Promise.resolve();
 function withLocalState(fn){
   const work=stateSerial.then(fn,fn);
@@ -116,7 +132,7 @@ async function ensureSocialPreviewForPath(pathname){
   try{
     const beforeArticle=structuredClone(article);
     if(await ensureRasterSocialImage(article)){
-      await publishing.commitChanges(env.DB,{articles:[beforeArticle]},{articles:[article]});
+      await publishing.commitChanges(D1(),{articles:[beforeArticle]},{articles:[article]});
       try{await invalidateFastArticleCache();}catch{} resetPublicDbCache();
     }
   }catch(err){
@@ -278,17 +294,17 @@ function ensureDirs() {
 let schemaEnsured = false;
 async function ensureSchema() {
   if (schemaEnsured) return;
-  await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS media_meta (name TEXT PRIMARY KEY, content_type TEXT NOT NULL, size INTEGER NOT NULL, chunk_count INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS media_chunks (name TEXT NOT NULL, chunk_index INTEGER NOT NULL, chunk_data TEXT NOT NULL, PRIMARY KEY(name, chunk_index))")
+  await D1().batch([
+    D1().prepare("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS media_meta (name TEXT PRIMARY KEY, content_type TEXT NOT NULL, size INTEGER NOT NULL, chunk_count INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS media_chunks (name TEXT NOT NULL, chunk_index INTEGER NOT NULL, chunk_data TEXT NOT NULL, PRIMARY KEY(name, chunk_index))")
   ]);
   schemaEnsured = true;
 }
 
 async function getState(key) {
   await ensureSchema();
-  const row = await env.DB.prepare("SELECT value FROM app_state WHERE key = ? LIMIT 1")
+  const row = await D1().prepare("SELECT value FROM app_state WHERE key = ? LIMIT 1")
     .bind(key)
     .first();
   return row && typeof row.value === "string" ? row.value : null;
@@ -296,7 +312,7 @@ async function getState(key) {
 
 async function putState(key, value) {
   await ensureSchema();
-  await env.DB.prepare(
+  await D1().prepare(
     "INSERT INTO app_state(key,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
   ).bind(key, value).run();
 }
@@ -323,12 +339,12 @@ async function loadDbObject() {
 let trafficSchemaEnsured=false;
 async function ensureTrafficSchema(){
   if(trafficSchemaEnsured)return;
-  await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS traffic_daily(day TEXT PRIMARY KEY,page_views INTEGER NOT NULL DEFAULT 0,google_entrances INTEGER NOT NULL DEFAULT 0,external_entrances INTEGER NOT NULL DEFAULT 0,direct_entrances INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS traffic_paths(day TEXT NOT NULL,path TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,path))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS traffic_sources(day TEXT NOT NULL,source TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,source))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS traffic_visitors(day TEXT NOT NULL,visitor_hash TEXT NOT NULL,PRIMARY KEY(day,visitor_hash))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS article_view_counts(article_id TEXT PRIMARY KEY,views INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)")
+  await D1().batch([
+    D1().prepare("CREATE TABLE IF NOT EXISTS traffic_daily(day TEXT PRIMARY KEY,page_views INTEGER NOT NULL DEFAULT 0,google_entrances INTEGER NOT NULL DEFAULT 0,external_entrances INTEGER NOT NULL DEFAULT 0,direct_entrances INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS traffic_paths(day TEXT NOT NULL,path TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,path))"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS traffic_sources(day TEXT NOT NULL,source TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,source))"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS traffic_visitors(day TEXT NOT NULL,visitor_hash TEXT NOT NULL,PRIMARY KEY(day,visitor_hash))"),
+    D1().prepare("CREATE TABLE IF NOT EXISTS article_view_counts(article_id TEXT PRIMARY KEY,views INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)")
   ]);
   trafficSchemaEnsured=true;
 }
@@ -389,27 +405,39 @@ async function recordFastVisit(request,pathname,articleId=""){
   const direct=!host?1:0;
   const external=host&&!internal?1:0;
   const statements=[
-    env.DB.prepare("INSERT INTO traffic_daily(day,page_views,google_entrances,external_entrances,direct_entrances,updated_at) VALUES(?,1,?,?,?,?) ON CONFLICT(day) DO UPDATE SET page_views=page_views+1,google_entrances=google_entrances+excluded.google_entrances,external_entrances=external_entrances+excluded.external_entrances,direct_entrances=direct_entrances+excluded.direct_entrances,updated_at=excluded.updated_at").bind(day,google,external,direct,stamp),
-    env.DB.prepare("INSERT INTO traffic_paths(day,path,views) VALUES(?,?,1) ON CONFLICT(day,path) DO UPDATE SET views=views+1").bind(day,String(pathname).slice(0,700)),
-    env.DB.prepare("INSERT OR IGNORE INTO traffic_visitors(day,visitor_hash) VALUES(?,?)").bind(day,await fastVisitorHash(request))
+    D1().prepare("INSERT INTO traffic_daily(day,page_views,google_entrances,external_entrances,direct_entrances,updated_at) VALUES(?,1,?,?,?,?) ON CONFLICT(day) DO UPDATE SET page_views=page_views+1,google_entrances=google_entrances+excluded.google_entrances,external_entrances=external_entrances+excluded.external_entrances,direct_entrances=direct_entrances+excluded.direct_entrances,updated_at=excluded.updated_at").bind(day,google,external,direct,stamp),
+    D1().prepare("INSERT INTO traffic_paths(day,path,views) VALUES(?,?,1) ON CONFLICT(day,path) DO UPDATE SET views=views+1").bind(day,String(pathname).slice(0,700)),
+    D1().prepare("INSERT OR IGNORE INTO traffic_visitors(day,visitor_hash) VALUES(?,?)").bind(day,await fastVisitorHash(request))
   ];
-  if(utm)statements.push(env.DB.prepare("INSERT INTO traffic_sources(day,source,views) VALUES(?,?,1) ON CONFLICT(day,source) DO UPDATE SET views=views+1").bind(day,utm));
-  if(articleId)statements.push(env.DB.prepare("INSERT INTO article_view_counts(article_id,views,updated_at) VALUES(?,1,?) ON CONFLICT(article_id) DO UPDATE SET views=views+1,updated_at=excluded.updated_at").bind(articleId,stamp));
-  await env.DB.batch(statements);
+  if(utm)statements.push(D1().prepare("INSERT INTO traffic_sources(day,source,views) VALUES(?,?,1) ON CONFLICT(day,source) DO UPDATE SET views=views+1").bind(day,utm));
+  if(articleId)statements.push(D1().prepare("INSERT INTO article_view_counts(article_id,views,updated_at) VALUES(?,1,?) ON CONFLICT(article_id) DO UPDATE SET views=views+1,updated_at=excluded.updated_at").bind(articleId,stamp));
+  await D1().batch(statements);
 }
 
+// The admin dashboard's traffic card scans a week of traffic_visitors rows (one per visitor per day); every
+// /admin load re-ran it. One copy per isolate for 2 minutes keeps the numbers current enough for the dashboard.
+const TRAFFIC_SNAPSHOT_TTL_MS=120000;
+let trafficSnapshotMemo={at:0,value:null,promise:null};
 async function trafficSnapshotFast(){
+  const now=Date.now();
+  if(trafficSnapshotMemo.value&&now-trafficSnapshotMemo.at<TRAFFIC_SNAPSHOT_TTL_MS)return trafficSnapshotMemo.value;
+  if(trafficSnapshotMemo.promise)return trafficSnapshotMemo.promise;
+  const promise=trafficSnapshotRead().then(value=>{trafficSnapshotMemo={at:Date.now(),value,promise:null};return value;},err=>{trafficSnapshotMemo={...trafficSnapshotMemo,promise:null};throw err;});
+  trafficSnapshotMemo={...trafficSnapshotMemo,promise};
+  return promise;
+}
+async function trafficSnapshotRead(){
   await ensureTrafficSchema();
   const today=tehranDayFast();
   const keys=[];
   for(let i=6;i>=0;i--)keys.push(tehranDayFast(new Date(Date.now()-i*86400000)));
   const since=keys[0];
   const [dailyRows,visitorRows,pathRows,sourceRows,totalRow,legacyText]=await Promise.all([
-    env.DB.prepare("SELECT day,page_views,google_entrances,external_entrances,direct_entrances,updated_at FROM traffic_daily WHERE day>=? ORDER BY day").bind(since).all(),
-    env.DB.prepare("SELECT day,COUNT(*) AS visitors FROM traffic_visitors WHERE day>=? GROUP BY day").bind(since).all(),
-    env.DB.prepare("SELECT path,views FROM traffic_paths WHERE day=? ORDER BY views DESC LIMIT 12").bind(today).all(),
-    env.DB.prepare("SELECT source,views FROM traffic_sources WHERE day=? ORDER BY views DESC").bind(today).all(),
-    env.DB.prepare("SELECT COALESCE(SUM(page_views),0) AS total,MIN(day) AS started,MAX(updated_at) AS updated FROM traffic_daily").first(),
+    D1().prepare("SELECT day,page_views,google_entrances,external_entrances,direct_entrances,updated_at FROM traffic_daily WHERE day>=? ORDER BY day").bind(since).all(),
+    D1().prepare("SELECT day,COUNT(*) AS visitors FROM traffic_visitors WHERE day>=? GROUP BY day").bind(since).all(),
+    D1().prepare("SELECT path,views FROM traffic_paths WHERE day=? ORDER BY views DESC LIMIT 12").bind(today).all(),
+    D1().prepare("SELECT source,views FROM traffic_sources WHERE day=? ORDER BY views DESC").bind(today).all(),
+    D1().prepare("SELECT COALESCE(SUM(page_views),0) AS total,MIN(day) AS started,MAX(updated_at) AS updated FROM traffic_daily").first(),
     getState("analytics")
   ]);
   const legacy=safeJson(legacyText,{})||{};
@@ -457,6 +485,25 @@ async function trafficSnapshotFast(){
   };
 }
 
+// Same three numbers /api/live-stats always returned (legacy analytics + D1 traffic_daily), from ~one row per
+// day of traffic_daily instead of the admin snapshot's five queries.
+const LIVE_STATS_TTL_MS=60000;
+async function liveStatsFast(){
+  await ensureTrafficSchema();
+  const today=tehranDayFast();
+  const [row,legacyText]=await Promise.all([
+    D1().prepare("SELECT COALESCE(SUM(page_views),0) AS total,MAX(updated_at) AS updated,COALESCE(SUM(CASE WHEN day=? THEN page_views ELSE 0 END),0) AS today FROM traffic_daily").bind(today).first(),
+    getState("analytics")
+  ]);
+  const legacy=safeJson(legacyText,{})||{};
+  const oldToday=(legacy.days&&typeof legacy.days==="object"&&legacy.days[today])||{};
+  return {
+    totalPageViews:Number(legacy.allTimePageViews||0)+Number(row?.total||0),
+    todayPageViews:Number(oldToday.pageViews||0)+Number(row?.today||0),
+    updatedAt:row?.updated||legacy.updatedAt||new Date().toISOString()
+  };
+}
+
 const PUBLIC_DB_CACHE_TTL_MS=60000;
 let publicDbCache={at:0,db:null,publishedList:null,articleByKey:null,summaryJson:null,fullJson:null,followupsJson:null,configJson:null};
 function resetPublicDbCache(){
@@ -467,8 +514,8 @@ async function getPublicSnapshot(){
   if(publicDbCache.db&&nowMs-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return publicDbCache;
   const [text,viewRows,artNames]=await Promise.all([
     getState("db"),
-    ensureTrafficSchema().then(()=>env.DB.prepare("SELECT article_id,views FROM article_view_counts").all()),
-    publishedArt(env.DB).catch(()=>new Set())
+    ensureTrafficSchema().then(()=>D1().prepare("SELECT article_id,views FROM article_view_counts").all()),
+    publishedArt(D1()).catch(()=>new Set())
   ]);
   const db=store.normalizeEditorialDb(safeJson(text,{settings:{},categories:[],articles:[],contacts:[],citizens:[]}));
   const counts=new Map((viewRows.results||[]).map(x=>[String(x.article_id),Number(x.views||0)]));
@@ -573,7 +620,7 @@ async function enforcePublicRateLimit(request,pathname){
     return new Response("حجم درخواست بیش از حد مجاز است.",{status:413,headers:{...securityHeaders(),"content-type":"text/plain; charset=utf-8"}});
   }
   if(!publicRateSchemaReady){
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS request_rate_limits (rate_key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL)").run();
+    await D1().prepare("CREATE TABLE IF NOT EXISTS request_rate_limits (rate_key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL)").run();
     publicRateSchemaReady=true;
   }
   const ip=String(request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown").split(",")[0].trim();
@@ -581,12 +628,12 @@ async function enforcePublicRateLimit(request,pathname){
   const hour=Math.floor(Date.now()/3600000);
   const rateKey=pathname+":"+hour+":"+digest.slice(0,32);
   const expires=(hour+2)*3600000;
-  await env.DB.prepare("INSERT INTO request_rate_limits(rate_key,count,expires_at) VALUES(?,1,?) ON CONFLICT(rate_key) DO UPDATE SET count=count+1").bind(rateKey,expires).run();
-  const row=await env.DB.prepare("SELECT count FROM request_rate_limits WHERE rate_key=?").bind(rateKey).first();
+  await D1().prepare("INSERT INTO request_rate_limits(rate_key,count,expires_at) VALUES(?,1,?) ON CONFLICT(rate_key) DO UPDATE SET count=count+1").bind(rateKey,expires).run();
+  const row=await D1().prepare("SELECT count FROM request_rate_limits WHERE rate_key=?").bind(rateKey).first();
   if(Number(row?.count||0)>limit){
     return new Response("تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",{status:429,headers:{...securityHeaders(),"content-type":"text/plain; charset=utf-8","retry-after":"3600"}});
   }
-  if(Math.random()<0.02)env.DB.prepare("DELETE FROM request_rate_limits WHERE expires_at<?").bind(Date.now()).run().catch(()=>{});
+  if(Math.random()<0.02)D1().prepare("DELETE FROM request_rate_limits WHERE expires_at<?").bind(Date.now()).run().catch(()=>{});
   return null;
 }
 function fastHtml(body,status=200){
@@ -635,7 +682,9 @@ async function fastArticleCachePut(pathname,body){
   }catch{}
 }
 
-const FAST_GEMINI_API_TTL_MS=30000;
+// Fresh for 2 minutes; the Cache API entry itself lives a day so staleCopyFor() can answer while D1 is refusing
+// queries (daily row limit). Publishing still deletes these keys (invalidateFastArticleCache).
+const FAST_GEMINI_API_TTL_MS=120000;
 function fastGeminiApiCacheKey(pathAndQuery){
   const ver=encodeURIComponent(String(env.CLOUDFLARE_ASSET_VERSION||"v14")+"-v14");
   return new Request("https://nabzesardo.ir/__edge_api"+pathAndQuery+(pathAndQuery.includes("?")?"&":"?")+"__cv="+ver,{method:"GET"});
@@ -656,7 +705,7 @@ async function fastGeminiApiPut(pathAndQuery,body,extraHeaders={}){
       status:200,
       headers:{
         "content-type":"application/json; charset=utf-8",
-        "cache-control":"public, max-age=30",
+        "cache-control":"public, max-age=86400",
         "x-nabzesardo-api-cache-age":String(Date.now()),
         ...extraHeaders
       }
@@ -718,7 +767,7 @@ async function handleFastPublic(request,url,pathname,ctx){
       const key=pathname.slice("/news/".length);
       const id=index.byKey.get(key);
       if(!id){
-        const gone=await storyGoneStatus(env.DB,key);
+        const gone=await storyGoneStatus(D1(),key);
         try{await caches.default.delete(fastArticleCacheKey(pathname));}catch{}
         return new Response("خبر پیدا نشد.",{status:gone,headers:{...securityHeaders(),"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow, noarchive"}});
       }
@@ -881,6 +930,10 @@ const LUXE_HTML_CACHE_TTL_MS=300000;
    key no longer contains the deploy version, so a deploy never starts every colo from an empty cache.
    LUXE_CACHE_FORMAT changes only when cached HTML must never be reused (e.g. a markup contract change). */
 const LUXE_HTML_MAX_STALE_MS=86400000;
+// Free-plan D1 reads: a copy whose public list (index listHash) is still current stays fresh for 30 minutes; a new
+// or edited story changes the listHash at the next index refresh, which makes every older copy stale at once
+// (served once more while one background render replaces it), so new articles still appear within minutes.
+const LUXE_HTML_SAME_LIST_TTL_MS=1800000;
 const LUXE_CACHE_FORMAT="luxe2";
 const luxeRevalidating=new Map();
 function luxeCacheKey(url){
@@ -901,7 +954,7 @@ async function luxeCacheLookup(url){
       const age=Number(hit.headers.get("x-nabzesardo-luxe-cache-age")||0);
       if(!Number.isFinite(age)||Date.now()-age>=LUXE_HTML_MAX_STALE_MS)return null;
       const sameBuild=String(hit.headers.get("x-nabzesardo-luxe-build")||"")===luxeBuildVersion();
-      return {hit,age:Date.now()-age,fresh:sameBuild&&Date.now()-age<LUXE_HTML_CACHE_TTL_MS,listHash:String(hit.headers.get("x-nabzesardo-luxe-list")||"")};
+      return {hit,age:Date.now()-age,sameBuild,fresh:sameBuild&&Date.now()-age<LUXE_HTML_CACHE_TTL_MS,listHash:String(hit.headers.get("x-nabzesardo-luxe-list")||"")};
     }
   }catch{}
   return null;
@@ -924,8 +977,8 @@ async function luxeCachePut(url,html,status,articleId,listHash=""){
 }
 // The public index when one is ready (small rows, no 1.5 MB snapshot), else null.
 async function publicIndexOrNull(){
-  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!env.DB)return null;
-  try{return await loadPublicIndex(env.DB);}catch(err){console.error("public-index-load",String(err?.message||err));return null;}
+  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!D1())return null;
+  try{return await loadPublicIndex(D1());}catch(err){console.error("public-index-load",String(err?.message||err));return null;}
 }
 function luxeRevalidate(request,url,p,ctx){
   const key=url.pathname+"?"+url.search;
@@ -946,12 +999,20 @@ async function serveLuxeCached(request,url,p,ctx){
   const hit=found.hit;
   const articleId=String(hit.headers.get("x-nabzesardo-luxe-article")||"");
   let fresh=found.fresh;
-  const index=await publicIndexOrNull();
+  const limited=d1Limited();
+  const index=limited?null:await publicIndexOrNull();
   if(index){
     // A story taken down after this copy was made is never served from the cache.
     const m=p.match(/^\/(?:news|n)\/(.+)$/);
     if(m&&!index.byKey.has(m[1])){try{await caches.default.delete(luxeCacheKey(url));}catch{}return null;}
     if(found.listHash&&found.listHash!==index.meta.listHash)fresh=false;
+    else if(!fresh&&found.listHash&&found.sameBuild&&found.age<LUXE_HTML_SAME_LIST_TTL_MS)fresh=true;
+  }else if(limited||d1Limited()){
+    // D1's daily row limit is spent (until 00:00 UTC): the last rendered copy, even a stale one, beats an error
+    // page. Nothing is revalidated until D1 answers again. A story the last loaded index no longer lists is not
+    // served.
+    if(!staleStoryAllowed(p))return null;
+    return luxeStaleResponse(request,hit,"d1-limit");
   }else if(!fresh&&/^\/(?:news|n)\//.test(p)){
     // Without the index, keep the previous rule for stories: only a fresh copy is served.
     return null;
@@ -968,6 +1029,53 @@ async function serveLuxeCached(request,url,p,ctx){
     "x-nabzesardo-luxe-cache":fresh?"hit":"stale"
   }});
 }
+function staleStoryAllowed(p){
+  const m=String(p||"").match(/^\/(?:news|n)\/(.+)$/);
+  if(!m)return true;
+  const last=lastPublicIndex();
+  return !last||last.byKey.has(m[1]);
+}
+function luxeStaleResponse(request,hit,why){
+  return new Response(request.method==="HEAD"?null:hit.body,{status:hit.status,headers:{
+    ...securityHeaders(),
+    "content-type":"text/html; charset=utf-8",
+    "cache-control":"no-store",
+    "x-nabzesardo-presentation":"vision-glass-2027",
+    "x-nabzesardo-luxe-cache":"stale",
+    "x-nabzesardo-stale-reason":why
+  }});
+}
+/* Last-resort copies when D1 refuses queries (daily row limit): any cached rendering of this URL, newest format
+   first (Vision Glass HTML, crawler HTML, XML feeds, the public JSON APIs). Returns null when none exists. */
+async function staleCopyFor(request,url,p){
+  if(request.method!=="GET"&&request.method!=="HEAD")return null;
+  if(!staleStoryAllowed(p))return null;
+  try{
+    if(p.startsWith("/api/gemini/")){
+      const key=p==="/api/gemini/articles"&&url.searchParams.get("summary")==="1"?"/api/gemini/articles?summary=1":p;
+      const hit=await caches.default.match(fastGeminiApiCacheKey(key));
+      if(hit)return new Response(request.method==="HEAD"?null:hit.body,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private,no-store","x-nabzesardo-api-cache":"stale","x-nabzesardo-stale-reason":"d1-limit"}});
+      return null;
+    }
+    if(wantsReaderHtml(request)&&luxeEnabled()){
+      const found=await luxeCacheLookup(url);
+      if(found)return luxeStaleResponse(request,found.hit,"d1-limit");
+    }
+    for(const kind of ["crawl","feed"]){
+      const hit=await caches.default.match(edgeSwrKey(kind,url));
+      if(hit){
+        const h=new Headers(hit.headers);h.delete("x-nabzesardo-swr-at");h.set("x-nabzesardo-edge-swr","stale");h.set("x-nabzesardo-stale-reason","d1-limit");
+        if(kind==="crawl")h.set("cache-control","no-store, no-cache, must-revalidate");
+        return new Response(request.method==="HEAD"?null:hit.body,{status:200,headers:h});
+      }
+    }
+    if(/^\/news\//.test(p)){
+      const hit=await caches.default.match(fastArticleCacheKey(p));
+      if(hit)return new Response(request.method==="HEAD"?null:hit.body,{status:200,headers:{...securityHeaders(),"content-type":"text/html; charset=utf-8","cache-control":"no-store, no-cache, must-revalidate","x-nabzesardo-article-cache":"stale","x-nabzesardo-stale-reason":"d1-limit"}});
+    }
+  }catch{}
+  return null;
+}
 // Reader pages with no news content (about, policy, forms) render without the 1.5 MB database snapshot:
 // their only dynamic values (newsroom email/phone) come from an already-warm snapshot or the cached public
 // config, otherwise from the same defaults the config uses. Their HTML is edge-cached like every Vision Glass page.
@@ -979,8 +1087,8 @@ async function luxeStaticConfig(){
     if(publicDbCache.db&&Date.now()-publicDbCache.at<PUBLIC_DB_CACHE_TTL_MS)return JSON.parse(getCachedConfigJson(publicDbCache));
     const hit=await fastGeminiApiGet("/api/gemini/config");
     if(hit)return JSON.parse(await hit.text());
-    if(String(env.PUBLIC_INDEX_DISABLED||"")!=="1"&&env.DB){
-      const row=await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.config);
+    if(String(env.PUBLIC_INDEX_DISABLED||"")!=="1"&&D1()){
+      const row=await readDerivedRow(D1(),PUBLIC_INDEX_KEYS.config);
       if(row)return JSON.parse(row);
     }
   }catch{}
@@ -996,15 +1104,15 @@ async function luxeFromIndex(url,p){
   let article=null,articleId="",followups=[],searchMatches;
   const m=p.match(/^\/(?:news|n)\/(.+)$/);
   if(m){
-    article=await loadPublicArticle(env.DB,index,m[1]);
-    if(!article)return {status:await storyGoneStatus(env.DB,m[1]),html:"",articleId:"",listHash:index.meta.listHash};
+    article=await loadPublicArticle(D1(),index,m[1]);
+    if(!article)return {status:await storyGoneStatus(D1(),m[1]),html:"",articleId:"",listHash:index.meta.listHash};
     articleId=String(article.id);
   }
   if(LUXE_FOLLOWUP_PAGES.has(route)){
-    const row=await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.followups);
+    const row=await readDerivedRow(D1(),PUBLIC_INDEX_KEYS.followups);
     try{followups=JSON.parse(row||"{}").followups||[];}catch{followups=[];}
   }
-  if(route==="/search")searchMatches=await searchPublicIds(env.DB,searchQueryOf(url.searchParams.get("q")||""));
+  if(route==="/search")searchMatches=await searchPublicIds(D1(),searchQueryOf(url.searchParams.get("q")||""));
   const out=renderLuxe(p,url.searchParams,{articles:index.articles,article,followups,searchMatches,cacheList:true,version:String(env.CLOUDFLARE_ASSET_VERSION||"")||undefined});
   if(!out)return null;
   return {status:out.status,html:out.html,articleId,listHash:index.meta.listHash};
@@ -1392,8 +1500,8 @@ async function createWeeklySiteBackup() {
 
     const name = "weekly-" + week + ".json";
     await putState("backup:" + name, payload);
-    await env.DB.prepare(
-      "DELETE FROM app_state WHERE key IN (SELECT key FROM app_state WHERE key LIKE 'backup:weekly-%' ORDER BY updated_at DESC LIMIT -1 OFFSET 12)"
+    await D1().prepare(
+      "DELETE FROM app_state WHERE key IN (SELECT key FROM app_state WHERE key >= 'backup:weekly-' AND key < 'backup:weekly.' ORDER BY updated_at DESC LIMIT -1 OFFSET 12)"
     ).run();
 
     const stamp = new Date().toISOString();
@@ -1458,9 +1566,9 @@ async function createDailyArvanBackup() {
 async function storageUsageStatus() {
   await ensureSchema();
   const [mediaRow, stateRow, chunkRow] = await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(size),0) AS bytes FROM media_meta").first(),
-    env.DB.prepare("SELECT COALESCE(SUM(LENGTH(key)+LENGTH(value)),0) AS bytes FROM app_state").first(),
-    env.DB.prepare("SELECT COALESCE(SUM(LENGTH(chunk_data)),0) AS bytes FROM media_chunks").first()
+    D1().prepare("SELECT COUNT(*) AS count, COALESCE(SUM(size),0) AS bytes FROM media_meta").first(),
+    D1().prepare("SELECT COALESCE(SUM(LENGTH(key)+LENGTH(value)),0) AS bytes FROM app_state").first(),
+    D1().prepare("SELECT COALESCE(SUM(LENGTH(chunk_data)),0) AS bytes FROM media_chunks").first()
   ]);
   const mediaBytes = Number(mediaRow?.bytes || 0);
   const stateBytes = Number(stateRow?.bytes || 0);
@@ -1483,13 +1591,13 @@ async function putMediaD1(safe, buf, contentType) {
   for (let offset = 0; offset < buf.length; offset += MEDIA_CHUNK_BYTES) {
     chunks.push(buf.subarray(offset, Math.min(offset + MEDIA_CHUNK_BYTES, buf.length)).toString("base64"));
   }
-  await env.DB.prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
-  await env.DB.prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
-  await env.DB.prepare(
+  await D1().prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
+  await D1().prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
+  await D1().prepare(
     "INSERT INTO media_meta(name,content_type,size,chunk_count,updated_at) VALUES(?,?,?,?,datetime('now'))"
   ).bind(safe, contentType, buf.length, chunks.length).run();
   for (let i = 0; i < chunks.length; i++) {
-    await env.DB.prepare(
+    await D1().prepare(
       "INSERT INTO media_chunks(name,chunk_index,chunk_data) VALUES(?,?,?)"
     ).bind(safe, i, chunks[i]).run();
   }
@@ -1504,9 +1612,9 @@ async function putMedia(name, data, contentType = mimeFor(name)) {
   if (arvanConfig()) {
     try {
       await putArvanObject(safe, buf, contentType, 15000);
-      await env.DB.prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
-      await env.DB.prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
-      await env.DB.prepare(
+      await D1().prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
+      await D1().prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
+      await D1().prepare(
         "INSERT INTO media_meta(name,content_type,size,chunk_count,updated_at) VALUES(?,?,?,?,datetime('now'))"
       ).bind(safe, contentType, buf.length, 0).run();
       await putState("arvan_last_success", new Date().toISOString());
@@ -1526,7 +1634,7 @@ async function getMedia(name) {
   await ensureSchema();
   const safe = path.basename(String(name || ""));
   if (!safe || safe !== name) return null;
-  const meta = await env.DB.prepare(
+  const meta = await D1().prepare(
     "SELECT name,content_type,size,chunk_count FROM media_meta WHERE name = ? LIMIT 1"
   ).bind(safe).first();
   if (!meta) return null;
@@ -1547,7 +1655,7 @@ async function getMedia(name) {
     }
   }
 
-  const rows = await env.DB.prepare(
+  const rows = await D1().prepare(
     "SELECT chunk_data FROM media_chunks WHERE name = ? ORDER BY chunk_index ASC"
   ).bind(safe).all();
   const parts = (rows.results || []).map(r => Buffer.from(String(r.chunk_data || ""), "base64"));
@@ -1561,7 +1669,7 @@ async function getMedia(name) {
 
 async function listMedia() {
   await ensureSchema();
-  const rows = await env.DB.prepare(
+  const rows = await D1().prepare(
     "SELECT name,content_type,size,chunk_count FROM media_meta ORDER BY name ASC"
   ).all();
   return rows.results || [];
@@ -1576,15 +1684,15 @@ async function deleteMedia(names) {
       try { await deleteArvanObject(safe); }
       catch (err) { console.error("arvan-delete", safe, String(err?.message || err)); }
     }
-    await env.DB.prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
-    await env.DB.prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
+    await D1().prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
+    await D1().prepare("DELETE FROM media_meta WHERE name = ?").bind(safe).run();
   }
 }
 
 async function clearMedia() {
   await ensureSchema();
   if (arvanConfig()) {
-    const rows = await env.DB.prepare("SELECT name FROM media_meta ORDER BY name ASC").all();
+    const rows = await D1().prepare("SELECT name FROM media_meta ORDER BY name ASC").all();
     for (const row of rows.results || []) {
       const safe = path.basename(String(row.name || ""));
       if (!safe) continue;
@@ -1592,14 +1700,14 @@ async function clearMedia() {
       catch (err) { console.error("arvan-clear-delete", safe, String(err?.message || err)); }
     }
   }
-  await env.DB.prepare("DELETE FROM media_chunks").run();
-  await env.DB.prepare("DELETE FROM media_meta").run();
+  await D1().prepare("DELETE FROM media_chunks").run();
+  await D1().prepare("DELETE FROM media_meta").run();
 }
 
 async function migrateLegacyMediaBatch(limit = 2) {
   await ensureSchema();
   if (!arvanConfig()) return { migrated: 0, pending: null };
-  const rows = await env.DB.prepare(
+  const rows = await D1().prepare(
     "SELECT name,content_type,size,chunk_count FROM media_meta WHERE chunk_count > 0 ORDER BY updated_at ASC LIMIT ?"
   ).bind(Math.max(1, Math.min(10, Number(limit || 2)))).all();
   let migrated = 0;
@@ -1610,8 +1718,8 @@ async function migrateLegacyMediaBatch(limit = 2) {
       const media = await getMedia(safe);
       if (!media || !media.data?.length) continue;
       await putArvanObject(safe, media.data, media.contentType || mimeFor(safe), 30000);
-      await env.DB.prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
-      await env.DB.prepare(
+      await D1().prepare("DELETE FROM media_chunks WHERE name = ?").bind(safe).run();
+      await D1().prepare(
         "UPDATE media_meta SET chunk_count = 0, updated_at = datetime('now') WHERE name = ?"
       ).bind(safe).run();
       migrated++;
@@ -1623,7 +1731,7 @@ async function migrateLegacyMediaBatch(limit = 2) {
       await putState("arvan_last_error", message);
     }
   }
-  const pendingRow = await env.DB.prepare(
+  const pendingRow = await D1().prepare(
     "SELECT COUNT(*) AS count FROM media_meta WHERE chunk_count > 0"
   ).first();
   const pending = Number(pendingRow?.count || 0);
@@ -1635,7 +1743,7 @@ async function migrateLegacyMediaBatch(limit = 2) {
 
 async function hydrateBackups() {
   ensureDirs();
-  const rows = await env.DB.prepare("SELECT key,value FROM app_state WHERE key LIKE 'backup:%' ORDER BY updated_at DESC LIMIT 30").all();
+  const rows = await D1().prepare("SELECT key,value FROM app_state WHERE key >= 'backup:' AND key < 'backup;' ORDER BY updated_at DESC LIMIT 30").all();
   for (const row of rows.results || []) {
     const name = String(row.key || "").slice("backup:".length);
     const safe = path.basename(name);
@@ -1646,8 +1754,8 @@ async function hydrateBackups() {
 
 async function hydrateBackupManifest() {
   ensureDirs();
-  const rows = await env.DB.prepare(
-    "SELECT key,length(value) AS size,updated_at FROM app_state WHERE key LIKE 'backup:%' ORDER BY updated_at DESC LIMIT 12"
+  const rows = await D1().prepare(
+    "SELECT key,length(value) AS size,updated_at FROM app_state WHERE key >= 'backup:' AND key < 'backup;' ORDER BY updated_at DESC LIMIT 12"
   ).all();
   const manifest = (rows.results || []).map(row => ({
     name: String(row.key || "").slice("backup:".length),
@@ -1666,8 +1774,8 @@ async function persistBackups() {
   }
   // Retention is enforced inside D1. We never hydrate or compare every historical
   // backup during a normal request, which keeps editor saves and cron ticks light.
-  await env.DB.prepare(
-    "DELETE FROM app_state WHERE key IN (SELECT key FROM app_state WHERE key LIKE 'backup:%' ORDER BY updated_at DESC LIMIT -1 OFFSET 30)"
+  await D1().prepare(
+    "DELETE FROM app_state WHERE key IN (SELECT key FROM app_state WHERE key >= 'backup:' AND key < 'backup;' ORDER BY updated_at DESC LIMIT -1 OFFSET 30)"
   ).run();
 }
 
@@ -1745,8 +1853,10 @@ async function flushState(before, request, response) {
     if(added.length)await uploadTempFiles(added);
   }
   if (afterDbText && afterDbText !== before.dbText) {
-    committedDb=await publishing.commitChanges(env.DB,safeJson(before.dbText,{}),committedDb);
+    committedDb=await publishing.commitChanges(D1(),safeJson(before.dbText,{}),committedDb);
     fs.writeFileSync(DB_FILE,JSON.stringify(committedDb),"utf8");
+    // The public index refreshes on the 5-minute cron; a save asks for an earlier refresh in its own delivery.
+    try{await requestIndexRefresh();}catch{}
   }
 
   if (before.dbText && afterDbText) {
@@ -2202,7 +2312,7 @@ async function publicSyncStatus() {
   const auto = (db.articles || []).filter(a => a.imageAuto === true);
   const storageCfg = arvanConfig();
   const storageProbe = await probeArvan();
-  const legacyRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM media_meta WHERE chunk_count > 0").first();
+  const legacyRow = await D1().prepare("SELECT COUNT(*) AS count FROM media_meta WHERE chunk_count > 0").first();
   const [arvanLastSuccess, arvanLastError, backupAt, backupObject, backupBytes, backupError, weeklyAt, weeklyKey, weeklyBytes, weeklyError, usage] = await Promise.all([
     getState("arvan_last_success"),
     getState("arvan_last_error"),
@@ -2300,7 +2410,7 @@ async function prepareDistribution(a) {
       await ensureRasterSocialImage(a);
     }
   }catch(err){console.error("publication-cover",a.id,String(err?.message||err));}
-  await publishing.commitChanges(env.DB,{articles:[initial]},{articles:[a]});
+  await publishing.commitChanges(D1(),{articles:[initial]},{articles:[a]});
   return a;
 }
 async function queuePublications(db){
@@ -2308,7 +2418,7 @@ async function queuePublications(db){
   for(const a of db.articles||[]){
     if(!a.distributionRequest||a.distributionCompletedRequest===a.distributionRequest)continue;
     if(!automatic&&a.distributionManualRequest!==a.distributionRequest)continue;
-    await publishing.enqueue(env.DB,a);
+    await publishing.enqueue(D1(),a);
   }
 }
 async function suppressPendingAutomaticPublications(){
@@ -2325,7 +2435,7 @@ async function suppressPendingAutomaticPublications(){
     afterArticles.push(structuredClone(a));
   }
   if(afterArticles.length){
-    await publishing.commitChanges(env.DB,{articles:beforeArticles},{articles:afterArticles});
+    await publishing.commitChanges(D1(),{articles:beforeArticles},{articles:afterArticles});
     try{await invalidateFastArticleCache();}catch{} resetPublicDbCache();
   }
   return afterArticles.length>0;
@@ -2333,16 +2443,16 @@ async function suppressPendingAutomaticPublications(){
 async function drainPublications(){
   await applyRuntimeEnv();
   if(!automaticDistributionEnabled()){
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS publication_jobs(article_id TEXT PRIMARY KEY,request TEXT NOT NULL,status TEXT NOT NULL,distribution TEXT NOT NULL,updated_at INTEGER NOT NULL)").run();
-    await env.DB.prepare("DELETE FROM publication_jobs WHERE status='pending' OR status='running'").run();
+    await D1().prepare("CREATE TABLE IF NOT EXISTS publication_jobs(article_id TEXT PRIMARY KEY,request TEXT NOT NULL,status TEXT NOT NULL,distribution TEXT NOT NULL,updated_at INTEGER NOT NULL)").run();
+    await D1().prepare("DELETE FROM publication_jobs WHERE status='pending' OR status='running'").run();
   }
   await queuePublications(safeJson(await getState("db"),{}));
-  await publishing.drain(env.DB,{
+  await publishing.drain(D1(),{
     read:async id=>(safeJson(await getState("db"),{}).articles||[]).find(a=>a.id===id),
     prepare:prepareDistribution,
     dispatch:social.dispatch,
     persist:async(a,patch)=>{
-      await publishing.commitChanges(env.DB,{articles:[a]},{articles:[{...a,...patch}]});
+      await publishing.commitChanges(D1(),{articles:[a]},{articles:[{...a,...patch}]});
     }
   });
 }
@@ -2363,7 +2473,7 @@ async function refreshOpinionSocialWording(){
     afterArticles.push(structuredClone(a));
   }
   if(afterArticles.length){
-    await publishing.commitChanges(env.DB,{articles:beforeArticles},{articles:afterArticles});
+    await publishing.commitChanges(D1(),{articles:beforeArticles},{articles:afterArticles});
     try{invalidateFastArticleCache();}catch{} resetPublicDbCache();
   }
   return afterArticles.length>0;
@@ -2403,7 +2513,7 @@ async function ensureLiveNonNewsCleanup(){
   const beforeCount=Array.isArray(before.articles)?before.articles.length:0;
   const afterCount=Array.isArray(after.articles)?after.articles.length:0;
   if(JSON.stringify(before)!==JSON.stringify(after)){
-    await publishing.commitChanges(env.DB,before,after);
+    await publishing.commitChanges(D1(),before,after);
     try{await invalidateFastArticleCache();}catch{}
     resetPublicDbCache();
   }
@@ -2432,7 +2542,7 @@ async function ensurePrivacyCleanup(){
   });
   after.contacts=(Array.isArray(after.contacts)?after.contacts:[]).filter(item=>(Date.parse(item?.createdAt||"")||Date.now())>=cutoff);
   if(JSON.stringify(before)!==JSON.stringify(after)){
-    await publishing.commitChanges(env.DB,before,after);
+    await publishing.commitChanges(D1(),before,after);
     for(const name of removedMedia){try{await deleteMedia(name);}catch{}}
     try{await invalidateFastArticleCache();}catch{} resetPublicDbCache();
   }
@@ -2459,7 +2569,7 @@ async function ensurePrimaryHousekeeping(){
   // Most isolates start against an already migrated database. Verify all
   // three persisted markers in one read. Missing markers use the original
   // ordered setup, including schema creation on a fresh installation.
-  const markers=await env.DB.prepare(
+  const markers=await D1().prepare(
     "SELECT COUNT(*) AS done FROM app_state WHERE value='1' AND key IN ('cutover_backup_created','privacy_cleanup_v1','live_nonnews_cleanup_v15')"
   ).first().catch(()=>null);
   if(Number(markers?.done)===3){
@@ -2500,11 +2610,12 @@ async function handleAppSerial(request) {
 // Derived public index (src/public-index.mjs): rebuilt from the 'db' row by the scheduled refresh, incrementally
 // and in bounded chunks. It only writes pub:v1:* rows; the editorial document is never modified.
 async function runPublicIndexRefresh({force=false}={}){
-  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!env.DB)return {ok:false,reason:"disabled"};
+  if(String(env.PUBLIC_INDEX_DISABLED||"")==="1"||!D1())return {ok:false,reason:"disabled"};
   try{
     await ensureSchema();
-    const artNames=await publishedArt(env.DB).catch(()=>new Set());
-    const out=await refreshPublicIndex({DB:env.DB,artNames,turnstileKey:String(env.TURNSTILE_SITE_KEY||""),force});
+    // Illustration names are read only when the refresh actually rebuilds (not on the skip path).
+    const artNames=()=>publishedArt(D1()).catch(()=>new Set());
+    const out=await refreshPublicIndex({DB:D1(),artNames,turnstileKey:String(env.TURNSTILE_SITE_KEY||""),force});
     if(out&&!out.skipped){
       resetPublicIndexMemo();
       console.log("public-index",JSON.stringify(out.stats||out.reason||{}),out.meta?.complete?"complete":"partial");
@@ -2523,7 +2634,7 @@ async function renderMissingNewsArt(){
   const articles=index
     ?index.articles.slice(0,60).map(a=>{const x={};for(const k of Object.keys(a))if(k[0]!=="_"&&k!=="illustrationUrl")x[k]=a[k];x.body={fa:[],en:[]};return x;})
     :(await getPublicSnapshot()).publishedList.slice(0,60).map(a=>geminiBridge.mapArticle(a,{summary:true}));
-  const created=await generateOne({db:env.DB,ai:env.AI,articles,save:putMedia});
+  const created=await generateOne({db:D1(),ai:env.AI,articles,save:putMedia});
   if(created){
     resetPublicDbCache();
     await invalidateFastArticleCache();
@@ -2536,27 +2647,30 @@ async function renderMissingNewsArt(){
    side; the Worker parses only the small monitor state. Any doubt or error runs the full, unchanged path. */
 async function maintenancePrecheck(){
   try{
-    const row=await env.DB.prepare(
+    // Free-plan D1 reads: this query reads ONE row (json_extract only, no json_each). The article counters
+    // (scheduled, due, waiting for distribution) come from docStats(), which walks the articles once and only when
+    // the document's stamp (updated_at + length) changed, instead of three json_each passes on every tick.
+    const row=await D1().prepare(
       "SELECT json_extract(value,'$.newsMonitor.monitorRecoveryVersion') AS mrv, json_type(value,'$.categories') AS ct,"+
       " json_extract(value,'$.newsMonitor.regionalCadenceVersion') AS rcv, json_extract(value,'$.newsMonitor.settings') AS settings,"+
-      " json_extract(value,'$.newsMonitor.sources') AS sources,"+
-      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'') AS scheduled,"+
-      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE json_extract(j.value,'$.status')='scheduled' AND COALESCE(json_extract(j.value,'$.scheduledAt'),'')<>'' AND COALESCE(julianday(json_extract(j.value,'$.scheduledAt'))<=julianday('now'),1)) AS scheduledDue,"+
-      " (SELECT COUNT(*) FROM json_each(app_state.value,'$.articles') j WHERE COALESCE(json_extract(j.value,'$.distributionRequest'),'') NOT IN ('',0) AND json_extract(j.value,'$.distributionCompletedRequest') IS NOT json_extract(j.value,'$.distributionRequest')) AS distribution"+
+      " json_extract(value,'$.newsMonitor.sources') AS sources, updated_at AS at, length(value) AS len"+
       " FROM app_state WHERE key='db'"
     ).first();
     if(!row)return {monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false};
+    const stats=await docStats(D1(),stampOf(row));
+    if(!stats)return {monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false};
     const parse=v=>{if(v===null||v===undefined)return v;try{return JSON.parse(v);}catch{return undefined;}};
     const nm={monitorRecoveryVersion:row.mrv,regionalCadenceVersion:row.rcv,settings:parse(row.settings),sources:parse(row.sources)};
     const reason=nm.settings===undefined||nm.sources===undefined?"":newsMonitor.idleReason({newsMonitor:nm,categoriesIsArray:row.ct==="array"},Date.now());
     let jobs=1;
     try{
-      const j=await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_jobs WHERE status='pending' OR (status='running' AND updated_at<?)").bind(Date.now()-10*60*1000).first();
+      // idx_publication_jobs_status (cloudflare/read-indexes.sql) turns this into an index range read.
+      const j=await D1().prepare("SELECT COUNT(*) AS n FROM publication_jobs WHERE status='pending' OR (status='running' AND updated_at<?)").bind(Date.now()-10*60*1000).first();
       jobs=Number(j?.n||0);
     }catch{jobs=1;}
     // The lean intake step needs the same migrated monitor state tick() treats as eligible for its fast path.
     const leanReady=Boolean(nm.monitorRecoveryVersion&&row.ct==="array"&&nm.regionalCadenceVersion&&Array.isArray(nm.sources)&&nm.sources.length&&nm.settings);
-    return {monitorIdle:Boolean(reason),reason,scheduled:Number(row.scheduled||0)>0,scheduledDue:Number(row.scheduledDue||0)>0,distributionIdle:Number(row.distribution||0)===0&&jobs===0,leanReady,settings:nm.settings||null};
+    return {monitorIdle:Boolean(reason),reason,scheduled:Number(stats.scheduled||0)>0,scheduledDue:scheduledDueFrom(stats),distributionIdle:Number(stats.distribution||0)===0&&jobs===0,leanReady,settings:nm.settings||null,stats};
   }catch(err){
     console.error("maintenance-precheck",String(err?.message||err).slice(0,200));
     return {monitorIdle:false,scheduled:true,scheduledDue:true,distributionIdle:false,leanReady:false};
@@ -2577,7 +2691,7 @@ async function legacyBackgroundMaintenance(preIn){
       const next=JSON.stringify(state);
       let result;
       try{
-        result=await env.DB.prepare("UPDATE app_state SET value=?,updated_at=datetime('now') WHERE key='db' AND value=?")
+        result=await D1().prepare("UPDATE app_state SET value=?,updated_at=datetime('now') WHERE key='db' AND value=?")
           .bind(next,before.dbText).run();
       }catch{return false;}
       if(result.meta?.changes!==1)return false;
@@ -2607,7 +2721,7 @@ async function legacyBackgroundMaintenance(preIn){
   try{await suppressPendingAutomaticPublications();if(!pre.distributionIdle)await drainPublications();}catch(err){console.error("publication-drain",String(err?.message||err));}
   if(isPrimary()){
     // Stagger non-urgent work. Keep scheduled publication and delivery on every tick.
-    const slot=Math.floor(Date.now()/60000)%5;
+    const slot=slotIndex();
     if(slot===0&&automaticDistributionEnabled()){
       try{await refreshOpinionSocialWording();}catch(err){console.error("opinion-social-refresh",String(err?.message||err));}
     }
@@ -2639,7 +2753,7 @@ async function intakeToken(){
   if(t&&t.length>=32)return t;
   const bytes=crypto.getRandomValues(new Uint8Array(24));
   t=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
-  await env.DB.prepare("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO NOTHING").bind(INTAKE_TOKEN_KEY,t).run();
+  await D1().prepare("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO NOTHING").bind(INTAKE_TOKEN_KEY,t).run();
   return (await getState(INTAKE_TOKEN_KEY))||t;
 }
 function leanEnabled(){return String(env.INTAKE_LEAN_DISABLED||"")!=="1";}
@@ -2649,28 +2763,43 @@ function splitEnabled(){return String(env.INTAKE_SPLIT_DISABLED||"")!=="1";}
 async function leanIntakeScan(monitorIdle){
   if(!splitEnabled()){
     if(monitorIdle)return null;
-    const out=await leanScanStep({DB:env.DB,newsMonitor});
+    const out=await leanScanStep({DB:D1(),newsMonitor});
     if(out.summary)console.log("intake-scan",JSON.stringify(out.summary));
     else if(out.reason&&out.reason!=="not-due")console.log("intake-scan",out.reason);
     return out;
   }
-  const out=await leanIntakeTick({DB:env.DB,newsMonitor,monitorIdle});
+  const out=await leanIntakeTick({DB:D1(),newsMonitor,monitorIdle});
   if(out.summary)console.log("intake-"+out.phase,JSON.stringify(out.summary));
   else if(out.reason&&out.reason!=="not-due")console.log("intake-"+out.phase,out.reason);
   return out;
 }
 async function readIntakeState(){return safeJson(await getState(INTAKE_STATE_KEY),{})||{};}
-async function autoPublishSignal(settings){return leanAutoPublishSignal(env.DB,settings);}
-async function slotWork(){
+// The signal's json_each passes (articles + queue) run only when the document changed or the last answer for this
+// same document still had candidates: with no approved candidate, time alone can never create one.
+async function autoPublishSignal(settings,stats){
+  if(!settings||settings.enabled===false||!settings.autoPublish)return null;
+  if(signalKnownEmpty(stats))return null;
+  const probe=await leanAutoPublishProbe(D1(),settings);
+  // Remember only "no approved candidate at all" (a full hourly cap frees up with time, so it is not cached).
+  if(stats&&!probe.missing&&probe.auto===0)await rememberSignal(D1(),stats,0);
+  return probe.signal;
+}
+async function slotWork(stats){
   if(!isPrimary())return [];
-  const slot=Math.floor(Date.now()/60000)%5,out=[];
+  // One slot per cron tick (every 5 minutes), so each slot comes round every 25 minutes.
+  const slot=slotIndex(),out=[];
   try{
     if(slot===0&&automaticDistributionEnabled()){
-      const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM app_state, json_each(app_state.value,'$.articles') a WHERE app_state.key='db' AND json_extract(a.value,'$.status')='published' AND json_extract(a.value,'$.categoryId')='opinion' AND COALESCE(json_extract(a.value,'$.socialWordingVersion'),0)<2").first();
-      if(Number(r?.n||0)>0)out.push("opinion");
+      // From the cached article counters (same condition as the former json_each query).
+      if(stats&&Number.isFinite(Number(stats.opinion))){if(Number(stats.opinion)>0)out.push("opinion");}
+      else{
+        const r=await D1().prepare("SELECT COUNT(*) AS n FROM app_state, json_each(app_state.value,'$.articles') a WHERE app_state.key='db' AND json_extract(a.value,'$.status')='published' AND json_extract(a.value,'$.categoryId')='opinion' AND COALESCE(json_extract(a.value,'$.socialWordingVersion'),0)<2").first();
+        if(Number(r?.n||0)>0)out.push("opinion");
+      }
     }
     if(slot===1&&arvanConfig()){
-      const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM media_meta WHERE chunk_count > 0").first().catch(()=>null);
+      // idx_media_meta_pending (partial index, chunk_count > 0) reads only the rows still waiting.
+      const r=await D1().prepare("SELECT COUNT(*) AS n FROM media_meta WHERE chunk_count > 0").first().catch(()=>null);
       if(Number(r?.n||0)>0)out.push("media");
     }
     if(slot===2&&(await getState("site_weekly_backup_week"))!==isoWeekKey())out.push("weekly");
@@ -2732,16 +2861,57 @@ async function callIntakeHeavy(job,ctx){
   if(!res.ok)throw new Error("intake-heavy HTTP "+res.status+" "+text.slice(0,120));
   return safeJson(text,{});
 }
-async function runBackgroundMaintenance(ctx){
+/* Cron runs every 5 minutes (free-plan D1 reads). So that intake keeps its pace, a cron delivery that fetched a
+   source queues the judge tick as its own short delivery (~20 s later, separate CPU budget), and a judge that
+   committed queues the next fetch, up to INTAKE_CHAIN_MAX follow-ups per cron tick (default 3, i.e. two sources
+   per 5 minutes; "0" turns chaining off). A follow-up runs only the lean intake tick: auto-publishing, scheduled
+   stories, distribution, backups and slot work stay on the cron delivery. Follow-ups older than 4 minutes stop. */
+const INTAKE_CHAIN_STALE_MS=4*60*1000;
+function intakeChainMax(){const n=Number(env.INTAKE_CHAIN_MAX??3);return Number.isFinite(n)?Math.max(0,Math.min(6,Math.floor(n))):3;}
+async function chainIntake(scan,{origin,step}){
+  if(!env.BACKGROUND_QUEUE||!splitEnabled()||!scan)return false;
+  if(step>=intakeChainMax()||Date.now()-origin>INTAKE_CHAIN_STALE_MS)return false;
+  const next=(scan.phase==="fetch"&&scan.ok&&scan.staged)||(scan.phase==="judge"&&scan.committed);
+  if(!next)return false;
+  await env.BACKGROUND_QUEUE.send({type:"intake-followup",origin,step:step+1},{delaySeconds:20});
+  return true;
+}
+async function runIntakeFollowup(body){
+  const origin=Number(body?.origin||0),step=Number(body?.step||0);
+  if(!leanEnabled()||!splitEnabled()||!origin||Date.now()-origin>INTAKE_CHAIN_STALE_MS)return {skipped:"stale"};
+  // monitorIdle=false: the fetch tick itself answers "not-due" (reads only the small monitor fields).
+  const scan=await leanIntakeScan(false);
+  await chainIntake(scan,{origin,step});
+  return {scan};
+}
+// A cron message that waited longer than one cadence is superseded by a newer tick.
+const MAINTENANCE_STALE_MS=4*60*1000;
+function staleMaintenance(body,now=Date.now()){
+  const at=Number(body?.scheduledTime||0);
+  return at>0&&now-at>MAINTENANCE_STALE_MS;
+}
+// Admin saves and newsroom commits ask for an index refresh in its own queue delivery, so a new story reaches the
+// public pages within about a minute instead of waiting for the next 5-minute cron tick (deduplicated per isolate).
+let lastIndexRefreshRequest=0;
+function requestIndexRefresh(){
+  if(!env.BACKGROUND_QUEUE||String(env.PUBLIC_INDEX_DISABLED||"")==="1")return null;
+  if(Date.now()-lastIndexRefreshRequest<30000)return null;
+  lastIndexRefreshRequest=Date.now();
+  return env.BACKGROUND_QUEUE.send({type:"index-refresh",at:Date.now()},{delaySeconds:5}).catch(err=>console.error("index-refresh-request",String(err?.message||err).slice(0,120)));
+}
+
+async function runBackgroundMaintenance(ctx,message={}){
   if(!leanEnabled())return legacyBackgroundMaintenance();
   const pre=await maintenancePrecheck();
   if(!pre.leanReady)return legacyBackgroundMaintenance(pre);
   let scan=null;
   try{scan=await leanIntakeScan(pre.monitorIdle);}
   catch(err){console.error("intake-scan",String(err?.stack||err?.message||err).slice(0,300));}
+  try{await chainIntake(scan,{origin:Number(message?.scheduledTime||Date.now()),step:0});}
+  catch(err){console.error("intake-chain",String(err?.message||err).slice(0,160));}
   const job={};
   try{
-    const signal=await autoPublishSignal(pre.settings);
+    const signal=await autoPublishSignal(pre.settings,pre.stats);
     if(signal){
       const st=await readIntakeState();
       const age=Date.now()-(Date.parse(st.publishAt||"")||0);
@@ -2755,7 +2925,7 @@ async function runBackgroundMaintenance(ctx){
   }catch(err){console.error("intake-publish-check",String(err?.message||err).slice(0,200));}
   if(pre.scheduledDue)job.scheduled=true;
   if(!pre.distributionIdle)job.distribution=true;
-  const slots=await slotWork();
+  const slots=await slotWork(pre.stats);
   if(slots.length)job.slots=slots;
   if(!Object.keys(job).length)return {scan};
   try{
@@ -2818,8 +2988,18 @@ export default {
     if (p === "/__migration/export" && request.method === "GET") return exportBackup(request);
     if (p === "/__sync/status" && request.method === "GET") return Response.json(await publicSyncStatus());
     if (p === "/api/live-stats" && request.method === "GET") {
-      const stats=await trafficSnapshotFast();
-      return Response.json({totalPageViews:stats.totalPageViews,todayPageViews:stats.today.pageViews,updatedAt:stats.updatedAt},{headers:{"cache-control":"no-store","x-nabzesardo-runtime":"cloudflare-fast-stats-v1"}});
+      // Polled every 20 s by the legacy public header. It returns three numbers, so it reads only traffic_daily and
+      // the legacy analytics row (not the 7-day visitor scan of the admin dashboard) and is edge-cached for 60 s.
+      const key=new Request("https://nabzesardo.ir/__edge_api/live-stats",{method:"GET"});
+      try{
+        const hit=await caches.default.match(key);
+        const at=Number(hit?.headers.get("x-nabzesardo-api-cache-age")||0);
+        if(hit&&(Date.now()-at<LIVE_STATS_TTL_MS||d1Limited()))return new Response(hit.body,{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-nabzesardo-runtime":"cloudflare-fast-stats-v1","x-nabzesardo-api-cache":"hit"}});
+      }catch{}
+      const body=JSON.stringify(await liveStatsFast());
+      const put=caches.default.put(key,new Response(body,{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=86400","x-nabzesardo-api-cache-age":String(Date.now())}})).catch(()=>{});
+      if(ctx)ctx.waitUntil(put);else await put;
+      return new Response(body,{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-nabzesardo-runtime":"cloudflare-fast-stats-v1"}});
     }
     if (p === "/__cutover/status" && request.method === "GET") {
       const status = await publicSyncStatus();
@@ -2912,7 +3092,7 @@ export default {
       const apiIndex=await publicIndexOrNull();
       let payload=null;
       if(apiIndex){
-        try{payload=summary?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.summary):await fullArticlesJson(env.DB,apiIndex);}
+        try{payload=summary?await readDerivedRow(D1(),PUBLIC_INDEX_KEYS.summary):await fullArticlesJson(D1(),apiIndex);}
         catch(err){console.error("public-index-api",String(err?.message||err));payload=null;}
       }
       if(!payload){
@@ -2931,7 +3111,7 @@ export default {
       const key=String(url.searchParams.get('slug')||url.searchParams.get('key')||url.searchParams.get('id')||'').trim().slice(0,200);
       const apiIndex=await publicIndexOrNull();
       if(apiIndex){
-        const story=await loadPublicArticle(env.DB,apiIndex,key);
+        const story=await loadPublicArticle(D1(),apiIndex,key);
         if(!story)return Response.json({ok:false,error:'not-found'},{status:404,headers:{'cache-control':'no-store'}});
         return Response.json({ok:true,article:story,source:'cloudflare-d1'},{headers:{'cache-control':'private,no-store','x-nabzesardo-editorial':'verified-live-d1'}});
       }
@@ -2946,7 +3126,7 @@ export default {
       await ensurePrimaryHousekeeping();
       const cached=await fastGeminiApiGet('/api/gemini/followups');
       if(cached)return jsonStringResponse(await cached.text(),{'cache-control':'private,no-store','x-nabzesardo-api-cache':'hit'});
-      const derived=(await publicIndexOrNull())?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.followups):null;
+      const derived=(await publicIndexOrNull())?await readDerivedRow(D1(),PUBLIC_INDEX_KEYS.followups):null;
       const payload=derived||getCachedFollowupsJson(await getPublicSnapshot());
       if(ctx)ctx.waitUntil(fastGeminiApiPut('/api/gemini/followups',payload));
       else await fastGeminiApiPut('/api/gemini/followups',payload);
@@ -2956,7 +3136,7 @@ export default {
       await ensurePrimaryHousekeeping();
       const cached=await fastGeminiApiGet('/api/gemini/config');
       if(cached)return jsonStringResponse(await cached.text(),{'cache-control':'private,no-store','x-nabzesardo-api-cache':'hit'});
-      const derived=(await publicIndexOrNull())?await readDerivedRow(env.DB,PUBLIC_INDEX_KEYS.config):null;
+      const derived=(await publicIndexOrNull())?await readDerivedRow(D1(),PUBLIC_INDEX_KEYS.config):null;
       const payload=derived||getCachedConfigJson(await getPublicSnapshot());
       if(ctx)ctx.waitUntil(fastGeminiApiPut('/api/gemini/config',payload));
       else await fastGeminiApiPut('/api/gemini/config',payload);
@@ -3054,6 +3234,11 @@ export default {
     return handleApp(request);
     } catch (err) {
       console.error("worker-fetch-error", request.method, p, String(err?.stack || err?.message || err));
+      if(isD1LimitError(err)||d1Limited()){
+        if(isD1LimitError(err))noteD1Error(err);
+        const stale=await staleCopyFor(request,url,p);
+        if(stale)return stale;
+      }
       if (p.startsWith("/api/")) {
         return Response.json(
           { ok: false, error: "service-temporarily-unavailable" },
@@ -3074,6 +3259,8 @@ export default {
     if (!isPrimary() && String(env.PREVIEW_READONLY || "") === "1") {
       return;
     }
+    const mark=budgetMark();
+    try{
     // A performance preview runs only the public-index refresh (no intake, publication or distribution).
     if(String(env.PUBLIC_INDEX_ONLY_CRON||"")==="1"){
       await runPublicIndexRefresh();
@@ -3092,17 +3279,38 @@ export default {
     }
     await runBackgroundMaintenance(ctx);
     await runPublicIndexRefresh();
+    }finally{logBudget("cron",mark);}
   },
 
   async queue(batch, _bindings, ctx) {
     for(const message of batch.messages){
+      const body=message.body&&typeof message.body==="object"?message.body:{};
+      const type=String(body.type||"scheduled-maintenance");
+      const mark=budgetMark();
+      let note;
       try{
-        await runBackgroundMaintenance(ctx);
-        message.ack();
+        // Free-plan D1 reads: a redelivered maintenance message (its first delivery was stopped, usually at the CPU
+        // limit) is never run again; the next cron tick does the same work once. Its steps are idempotent anyway
+        // (compare-and-swap commits, publication_jobs claims, delivery checkpoints), but each repeat re-reads D1.
+        if(type==="index-refresh"){
+          note=(await runPublicIndexRefresh())?.skipped?"skipped":"refreshed";
+        }else if(Number(message.attempts||1)>1){
+          note="redelivery-dropped";
+        }else if(type==="intake-followup"){
+          const out=await runIntakeFollowup(body);
+          note=out.skipped||out.scan?.phase||"none";
+        }else if(staleMaintenance(body)){
+          note="stale-dropped";
+        }else{
+          await runBackgroundMaintenance(ctx,body);
+        }
       }catch(err){
-        console.error("background-queue",String(err?.stack||err?.message||err));
-        message.retry({delaySeconds:60});
+        note="error";
+        console.error("background-queue",type,String(err?.stack||err?.message||err));
       }
+      // Always acknowledged: a failed run is repeated by the next cron tick, never by a queue retry.
+      message.ack();
+      logBudget("queue:"+type,mark,note?{note}:undefined);
     }
   }
 };

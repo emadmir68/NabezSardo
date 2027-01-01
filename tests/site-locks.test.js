@@ -71,7 +71,9 @@ test('approved production distribution and infrastructure remain enabled',()=>{
   assert.equal(config.vars.CLOUDFLARE_PRIMARY,'1');
   assert.equal(config.vars.CUTOVER_MODE,'cloudflare-only');
   assert.equal(config.vars.ARVAN_BUCKET,'nabzesardo');
-  assert.ok(config.triggers.crons.includes('*/1 * * * *'));
+  // Free-plan D1 reads (owner-approved 2027-01-01): maintenance every 5 minutes, queue retries kept low.
+  assert.ok(config.triggers.crons.includes('*/5 * * * *'));
+  assert.ok(config.queues.consumers.every(c=>Number(c.max_retries)<=2));
 });
 
 test('public header stays compact, public-only and article stylesheet remains loaded',()=>{

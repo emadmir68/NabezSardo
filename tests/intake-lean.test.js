@@ -221,7 +221,7 @@ test('publishDue honours disabled monitor, auto-publish off and hourly capacity 
 });
 
 test('Worker wiring: queue/cron pass ctx, heavy route is token-guarded, legacy path kept behind a flag',()=>{
-  assert.match(worker,/async queue\(batch, _bindings, ctx\)[\s\S]*?runBackgroundMaintenance\(ctx\)/);
+  assert.match(worker,/async queue\(batch, _bindings, ctx\)[\s\S]*?runBackgroundMaintenance\(ctx,body\)/);
   assert.match(worker,/async scheduled\(controller, _bindings, ctx\)/);
   assert.match(worker,/p === "\/__intake\/run" && request\.method === "POST"\) return handleIntakeRun\(request\)/);
   assert.match(worker,/async function handleIntakeRun[\s\S]*?constantTimeTextEqual\(supplied,token\)[\s\S]*?status:404/);
@@ -236,19 +236,31 @@ test('Worker wiring: queue/cron pass ctx, heavy route is token-guarded, legacy p
 });
 
 test('precheck: scheduledDue counts only stories whose time has come (unparseable times count as due)',async()=>{
-  const sql=worker.match(/"SELECT json_extract\(value,'\$\.newsMonitor\.monitorRecoveryVersion'\)[\s\S]*?" FROM app_state WHERE key='db'"/)[0]
-    .split(/"\s*\+\s*"/).join('').replace(/^"|"$/g,'');
+  // The counters now come from one cached json_each pass (src/read-budget.mjs docStats), keyed by the document stamp.
+  const rb=await import('../src/read-budget.mjs');
   const doc=baseDoc();
   doc.articles.push({id:'s1',status:'scheduled',scheduledAt:iso(-60)},{id:'s2',status:'scheduled',scheduledAt:iso(5)},{id:'s3',status:'scheduled',scheduledAt:'garbage'});
   const DB=await seed(doc);
-  const row=await DB.prepare(sql).first();
-  assert.equal(row.scheduled,3);
-  assert.equal(row.scheduledDue,2);
+  const st=await rb.docStats(DB,'');
+  assert.equal(st.scheduled,3);
+  assert.equal(st.scheduledUndated,1);
+  assert.equal(rb.scheduledDueFrom(st),true);
+  // Only a story due in 60 minutes: not due now, due once its time has come.
+  const doc2=baseDoc();
+  doc2.articles.push({id:'s2',status:'scheduled',scheduledAt:iso(-60)});
+  const st2=await rb.docStats(await seed(doc2),'');
+  assert.equal(st2.scheduled,1);
+  assert.equal(rb.scheduledDueFrom(st2,T0),false);
+  assert.equal(rb.scheduledDueFrom(st2,T0+61*60000),true);
+  // An unparseable time alone counts as due (former COALESCE(julianday(...)<=now,1)).
+  const doc3=baseDoc();
+  doc3.articles.push({id:'s3',status:'scheduled',scheduledAt:'garbage'});
+  assert.equal(rb.scheduledDueFrom(await rb.docStats(await seed(doc3),'')),true);
 });
 
 test('public index stamp ignores newsroom-monitor writes but sees article changes',async()=>{
   const src=fs.readFileSync(path.join(__dirname,'../src/public-index.mjs'),'utf8');
-  const sql=src.match(/DB\.prepare\("(SELECT length\(json_remove[^"]+)"\)/)[1];
+  const sql=src.match(/DOC_PUBLIC_SQL = "(SELECT length\(json_remove[^"]+)"/)[1];
   const doc=baseDoc();
   const DB=await seed(doc);
   const s1=await DB.prepare(sql).first();
@@ -355,6 +367,6 @@ test('split: judge tick skips a detail page missing from the record (left unseen
 
 test('Worker wiring: split tick behind INTAKE_SPLIT_DISABLED, runs even when the monitor looks idle (to finish a staged record)',()=>{
   assert.match(worker,/function splitEnabled\(\)\{return String\(env\.INTAKE_SPLIT_DISABLED\|\|""\)!=="1";\}/);
-  assert.match(worker,/leanIntakeTick\(\{DB:env\.DB,newsMonitor,monitorIdle\}\)/);
+  assert.match(worker,/leanIntakeTick\(\{DB:D1\(\),newsMonitor,monitorIdle\}\)/);
   assert.match(worker,/scan=await leanIntakeScan\(pre\.monitorIdle\)/);
 });

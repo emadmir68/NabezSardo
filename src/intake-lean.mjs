@@ -156,15 +156,19 @@ export const LEAN_SIGNAL_SQL =
   " (SELECT COUNT(*) FROM json_each(app_state.value,'$.newsMonitor.queue') q WHERE json_extract(q.value,'$.status')='pending' AND json_extract(q.value,'$.intakeDecision')='auto' AND NOT COALESCE(json_extract(q.value,'$.manualReviewRequired'),0) AND julianday(json_extract(q.value,'$.publishedAt'))>=julianday('now',?)) AS auto," +
   " (SELECT MAX(json_extract(q.value,'$.createdAt')) FROM json_each(app_state.value,'$.newsMonitor.queue') q WHERE json_extract(q.value,'$.status')='pending' AND json_extract(q.value,'$.intakeDecision')='auto') AS newest" +
   " FROM app_state WHERE key='db'";
-export async function leanAutoPublishSignal(DB, settings) {
-  if (!settings || settings.enabled === false || !settings.autoPublish) return null;
+export async function leanAutoPublishProbe(DB, settings) {
+  if (!settings || settings.enabled === false || !settings.autoPublish) return { auto: 0, signal: null, skipped: true };
   const maxAge = Math.max(1, Math.min(336, Math.round(Number(settings.maxAgeHours) || 6)));
   const row = await DB.prepare(LEAN_SIGNAL_SQL).bind('-' + maxAge + ' hours').first();
-  if (!row) return null;
+  if (!row) return { auto: 0, signal: null, missing: true };
   const cap = Math.max(1, Math.min(2, Math.round(Number(settings.maxPerHour) || 2)));
   const capacity = Math.max(0, cap - Number(row.imported || 0));
-  if (!capacity || !Number(row.auto || 0)) return null;
-  return { capacity, auto: Number(row.auto), sig: String(row.auto) + '|' + String(row.newest || '') + '|' + String(row.imported || 0) };
+  const auto = Number(row.auto || 0);
+  if (!capacity || !auto) return { auto, capacity, signal: null };
+  return { auto, capacity, signal: { capacity, auto, sig: String(row.auto) + '|' + String(row.newest || '') + '|' + String(row.imported || 0) } };
+}
+export async function leanAutoPublishSignal(DB, settings) {
+  return (await leanAutoPublishProbe(DB, settings)).signal;
 }
 
 // ---------- Two-tick split: fetch (tick 1) then judge and write (tick 2) ----------
