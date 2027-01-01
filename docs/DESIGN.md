@@ -117,9 +117,13 @@ One elevation per element. A story inside a desk panel is content of that panel,
 - **Navigation**: sticky pearl glass bar; current item lapis gradient with white text.
 - **Cards**: pearl porcelain tinted 5% by desk colour; 10px inner padding around the figure; title 750; meta row with
   desk dot (solid, no halo). Hover: lift 4px, image scale 1.03, soft spotlight; no diagonal sweep.
-- **Designed covers** (stories without a usable photo): desk gradient, girih/star pattern, two glass lenses (border
-  highlight only), the place name as a large solid white word. Never cartoon art as a cover.
-- **Most read**: light lapis Persian numerals beside bold headlines.
+- **Designed covers** (stories without a usable real photo; a cover or gallery photo always wins, AI illustrations are
+  never covers): one directional gradient in the desk's colours (`g2` light corner → `g1` → `g3` deep end, never mesh
+  blobs), a Kerman tile pattern in fine white line that fades toward the words — *khatam* star-and-cross (social,
+  politics, incidents, short news, opinion), *banna'i* brick diamonds (weather, agriculture, Sardouiyeh), six-point
+  *shamseh* lattice (culture, sport) — a faint grain, a short saffron rule and the place name as a large solid white
+  Vazirmatn word. The story id only shifts the tile offset and light angle. No floating glass shapes, no cartoon or
+  illustration. All static CSS (data-URI SVG tiles in taste.css §5); the server adds nothing.
 - **Article**: pearl head panel (crumbs, desk, place, title, byline/date/read time) · hero photo or designed cover ·
   share bar with the media studio button (copper→pomegranate) · 66ch body · sticky rail (most read, latest).
 - **Buttons**: pill, 44px min height; primary pomegranate, secondary lapis, ghost pearl. Hover lifts 1px; disabled

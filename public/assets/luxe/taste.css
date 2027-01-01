@@ -14,6 +14,9 @@
   --anar:#c8283f;--anar-deep:#9c1533;
   --ink:#0c1733;--ink-2:#273352;--ink-3:#48536e;
   --paper:rgba(255,255,255,.86);
+  /* designed covers: tinted white words, neutral shade, mask stops for the tile fade */
+  --cover-ink:#fbfcfe;--cover-sheen:rgba(255,255,255,.16);--cover-edge:rgba(255,255,255,.4);--cover-shade:rgba(6,12,32,.2);--cover-shadow:rgba(6,12,32,.28);
+  --fade-0:#000;--fade-1:rgba(0,0,0,.7);--fade-2:rgba(0,0,0,.14);
   /* one elevation language: offset, soft, neutral (no coloured halos) */
   --sh-1:0 1px 2px rgba(6,12,32,.08),0 6px 14px -8px rgba(6,12,32,.28);
   --sh-2:0 2px 4px rgba(6,12,32,.06),0 14px 30px -14px rgba(6,12,32,.34),0 38px 70px -34px rgba(6,12,32,.42);
@@ -95,10 +98,32 @@ body{background-color:#1d3f8f;background-image:
 .nz-flag{background:var(--anar)}
 
 /* ---------- 5 · designed covers ---------- */
-/* the lens keeps its top highlight but loses the one-sided inner stripe; shadow is offset and neutral */
-.nz-cover__lens{border-color:rgba(255,255,255,.55);box-shadow:0 30px 54px -28px rgba(6,12,32,.42)}
-.nz-cover__desk{letter-spacing:0}
-.nz-cover__word{letter-spacing:0;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:rgba(255,255,255,.94);text-shadow:0 2px 0 rgba(6,12,32,.14),0 10px 26px rgba(6,12,32,.28)}
+/* Stories without a real photograph. No floating glass lenses, no mesh blobs, no illustration:
+   one directional gradient in the desk's own colours with a soft light corner, a Kerman tile pattern in
+   fine white line that fades out toward the words, a whisper of grain, and the place name set large.
+   Tiles: khatam star-and-cross (most desks), banna'i brick diamonds (weather, farming, Sardouiyeh),
+   six-point shamseh lattice (culture, sport). All static: data-URI SVG cached with this file. */
+.nz-cover{background:linear-gradient(var(--ga,160deg),var(--cover-sheen),transparent 50%),linear-gradient(var(--ga,160deg),var(--g2) -30%,var(--g1) 34%,var(--g3) 100%)}
+.nz-cover__lens,.nz-cover__art{display:none}
+.nz-cover::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--tile) var(--tx,0) var(--ty,0)/var(--ts,80px) auto repeat;opacity:.36;
+  -webkit-mask-image:linear-gradient(var(--ga,160deg),var(--fade-0) 0%,var(--fade-1) 38%,var(--fade-2) 78%,transparent 100%);
+  mask-image:linear-gradient(var(--ga,160deg),var(--fade-0) 0%,var(--fade-1) 38%,var(--fade-2) 78%,transparent 100%)}
+.nz-cover::after{z-index:1;background:linear-gradient(calc(var(--ga,160deg) + 180deg),var(--cover-shade),transparent 42%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .32 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/160px 160px repeat}
+.nz-cover--khatam{--tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linejoin='round'%3E%3Cpolygon points='0,-40 11.72,-28.28 28.28,-28.28 28.28,-11.72 40,0 28.28,11.72 28.28,28.28 11.72,28.28 0,40 -11.72,28.28 -28.28,28.28 -28.28,11.72 -40,0 -28.28,-11.72 -28.28,-28.28 -11.72,-28.28'/%3E%3Cpolygon points='80,-40 91.72,-28.28 108.28,-28.28 108.28,-11.72 120,0 108.28,11.72 108.28,28.28 91.72,28.28 80,40 68.28,28.28 51.72,28.28 51.72,11.72 40,0 51.72,-11.72 51.72,-28.28 68.28,-28.28'/%3E%3Cpolygon points='0,40 11.72,51.72 28.28,51.72 28.28,68.28 40,80 28.28,91.72 28.28,108.28 11.72,108.28 0,120 -11.72,108.28 -28.28,108.28 -28.28,91.72 -40,80 -28.28,68.28 -28.28,51.72 -11.72,51.72'/%3E%3Cpolygon points='80,40 91.72,51.72 108.28,51.72 108.28,68.28 120,80 108.28,91.72 108.28,108.28 91.72,108.28 80,120 68.28,108.28 51.72,108.28 51.72,91.72 40,80 51.72,68.28 51.72,51.72 68.28,51.72'/%3E%3Cpolygon points='0,-19.2 5.62,-13.58 13.58,-13.58 13.58,-5.62 19.2,0 13.58,5.62 13.58,13.58 5.62,13.58 0,19.2 -5.62,13.58 -13.58,13.58 -13.58,5.62 -19.2,0 -13.58,-5.62 -13.58,-13.58 -5.62,-13.58' stroke-opacity='.55'/%3E%3Cpolygon points='80,-19.2 85.62,-13.58 93.58,-13.58 93.58,-5.62 99.2,0 93.58,5.62 93.58,13.58 85.62,13.58 80,19.2 74.38,13.58 66.42,13.58 66.42,5.62 60.8,0 66.42,-5.62 66.42,-13.58 74.38,-13.58' stroke-opacity='.55'/%3E%3Cpolygon points='0,60.8 5.62,66.42 13.58,66.42 13.58,74.38 19.2,80 13.58,85.62 13.58,93.58 5.62,93.58 0,99.2 -5.62,93.58 -13.58,93.58 -13.58,85.62 -19.2,80 -13.58,74.38 -13.58,66.42 -5.62,66.42' stroke-opacity='.55'/%3E%3Cpolygon points='80,60.8 85.62,66.42 93.58,66.42 93.58,74.38 99.2,80 93.58,85.62 93.58,93.58 85.62,93.58 80,99.2 74.38,93.58 66.42,93.58 66.42,85.62 60.8,80 66.42,74.38 66.42,66.42 74.38,66.42' stroke-opacity='.55'/%3E%3Cpolygon points='40,31 49,40 40,49 31,40' stroke-opacity='.6'/%3E%3C/g%3E%3C/svg%3E");--ts:80px}
+.nz-cover--bannai{--ts:56px;--tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linejoin='miter'%3E%3Cpath d='M0 24L24 0L48 24L24 48Z'/%3E%3Cpath d='M24 10L38 24L24 38L10 24Z' stroke-opacity='.7'/%3E%3Cpath d='M24 19L29 24L24 29L19 24Z' fill='%23fff' fill-opacity='.35' stroke='none'/%3E%3Cpath d='M24 6 h4 v4 h4 v4 h4 v4' stroke-opacity='.45'/%3E%3Cpath d='M24 42 h-4 v-4 h-4 v-4 h-4 v-4' stroke-opacity='.45'/%3E%3C/g%3E%3C/svg%3E")}
+.nz-cover--shamseh{--tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='110.85' viewBox='0 0 64 110.85'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.05' stroke-linejoin='round'%3E%3Cpolygon points='0,-26.88 23.28,13.44 -23.28,13.44'/%3E%3Cpolygon points='0,26.88 -23.28,-13.44 23.28,-13.44'/%3E%3Cpolygon points='32,0 16,27.71 -16,27.71 -32,0 -16,-27.71 16,-27.71' stroke-opacity='.5'/%3E%3Cpolygon points='64,-26.88 87.28,13.44 40.72,13.44'/%3E%3Cpolygon points='64,26.88 40.72,-13.44 87.28,-13.44'/%3E%3Cpolygon points='96,0 80,27.71 48,27.71 32,0 48,-27.71 80,-27.71' stroke-opacity='.5'/%3E%3Cpolygon points='0,83.97 23.28,124.29 -23.28,124.29'/%3E%3Cpolygon points='0,137.73 -23.28,97.41 23.28,97.41'/%3E%3Cpolygon points='32,110.85 16,138.56 -16,138.56 -32,110.85 -16,83.14 16,83.14' stroke-opacity='.5'/%3E%3Cpolygon points='64,83.97 87.28,124.29 40.72,124.29'/%3E%3Cpolygon points='64,137.73 40.72,97.41 87.28,97.41'/%3E%3Cpolygon points='96,110.85 80,138.56 48,138.56 32,110.85 48,83.14 80,83.14' stroke-opacity='.5'/%3E%3Cpolygon points='32,28.54 55.28,68.86 8.72,68.87'/%3E%3Cpolygon points='32,82.3 8.72,41.99 55.28,41.98'/%3E%3Cpolygon points='64,55.42 48,83.14 16,83.14 0,55.43 16,27.71 48,27.71' stroke-opacity='.5'/%3E%3C/g%3E%3C/svg%3E");--ts:64px}
+.nz-cover--lead,.nz-cover--banner{--ts:112px}
+.nz-cover--lead.nz-cover--bannai,.nz-cover--banner.nz-cover--bannai{--ts:72px}
+.nz-cover--lead.nz-cover--shamseh,.nz-cover--banner.nz-cover--shamseh{--ts:92px}
+.nz-cover--thumb{--ts:56px}
+.nz-cover--thumb.nz-cover--bannai{--ts:36px}
+.nz-cover--thumb::before{opacity:.38}
+.nz-cover__desk{letter-spacing:0;background:var(--cover-shade);border-color:var(--cover-edge);-webkit-backdrop-filter:none;backdrop-filter:none}
+.nz-cover__word{letter-spacing:0;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--cover-ink);text-shadow:0 1px 2px var(--cover-shadow)}
+.nz-cover__word::before{content:"";display:block;width:.9em;height:3px;margin:0 0 .28em auto;border-radius:2px;background:var(--saffron)}
+.nz-cover--thumb .nz-cover__word::before{display:none}
+.nz-cover--lead .nz-cover__word,.nz-cover--banner .nz-cover__word{top:12%;font-size:clamp(calc(52px*var(--fs,1)),calc(7vw*var(--fs,1)),calc(104px*var(--fs,1)))}
+@media (max-width:760px){.nz-cover--lead .nz-cover__word,.nz-cover--banner .nz-cover__word{top:74px;right:20px;font-size:calc(50px*var(--fs,1))}.nz-cover--lead .nz-cover__desk,.nz-cover--banner .nz-cover__desk{top:18px;right:18px}}
 
 /* ---------- 6 · home ---------- */
 .nz-lead__glass{background:linear-gradient(rgba(255,255,255,.86),rgba(255,255,255,.86)) padding-box,var(--edge) border-box;box-shadow:var(--hl),0 26px 50px -24px rgba(6,12,32,.6);transition:transform var(--t-base) var(--ease)}

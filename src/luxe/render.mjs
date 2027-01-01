@@ -7,13 +7,13 @@ import {
   persianDate, persianWeekdayDate, relativeTime, photoOf, hashOf, storyUrl, normalizeForSearch, clip,
   readableParagraphs, sortByDate, findArticle, faDigits
 } from './data.mjs';
-import { MOTIF_SPRITE, LOGO_MARK, MOTIFS, PULSE_LINE } from './art.mjs';
+import { LOGO_MARK, PULSE_LINE } from './art.mjs';
 
 // Display typography for headlines and decks: Persian digits and no space after a time colon (9:30).
 const fixColon = s => String(s || '').replace(/(\d)\s*:\s+(?=\d)/g, '$1:');
 const T = s => faDigits(fixColon(s));
 
-export const LUXE_VERSION = 'vision-glass-2027-01';
+export const LUXE_VERSION = 'vision-glass-2027-tile-01';
 const SITE = 'https://nabzesardo.ir';
 const NAV = [
   { href: '/', label: 'صفحه نخست', key: 'home' },
@@ -65,18 +65,28 @@ function placeOf(a) {
   return a.locationLabel || (reg ? reg.name : '');
 }
 
-// The designed glass cover: the desk's three-colour light field, two floating glass lenses, a fine
-// abstract line motif and the dateline (place) set large. Every story gets its own composition.
+// The designed cover, for stories without a real photograph (AI illustrations are never covers):
+// the desk's colour as one directional gradient (light corner → desk ink), a Kerman tile pattern
+// drawn in fine white line (khatam star-and-cross, banna'i brick diamonds or a six-point shamseh
+// lattice, by desk), a whisper of grain, and the dateline (place) set large in Vazirmatn.
+// The pattern, grain and gradient are static CSS (taste.css §5); this only picks the tile, the
+// pattern offset and the light angle from the story id, so no two neighbouring covers line up.
+const COVER_TILE = { social: 'khatam', politics: 'khatam', opinion: 'khatam', 'short-news': 'khatam', incidents: 'khatam', culture: 'shamseh', sports: 'shamseh', weather: 'bannai', agriculture: 'bannai', sarduiyeh: 'bannai' };
+// Light corner for desks whose second colour is the complement of the first (saffron/orange on lapis would
+// turn grey where they meet): a lighter lapis instead.
+const COVER_LIGHT = { social: '#4f7cf0', politics: '#3a62d0' };
 function cover(a, ctx, size) {
   const c = categoryOf(a);
   const h = hashOf(a.id || fa(a.title));
   const place = placeOf(a);
-  const motif = size === 'banner' || size === 'lead' ? c.motif : (h >>> 5) % 3 === 0 ? c.motif : MOTIFS[(h >>> 9) % MOTIFS.length];
-  const style = `${gvars(c.g)};--gx:${12 + ((h >>> 11) % 60)}%;--gy:${8 + ((h >>> 3) % 40)}%;--ox:${8 + ((h >>> 17) % 55)}%;--oy:${-18 + ((h >>> 21) % 30)}%;--os:${(0.86 + ((h >>> 7) % 5) * 0.07).toFixed(2)};--rot:${-20 + ((h >>> 13) % 16)}deg`;
-  const vb = size === 'thumb' ? '300 40 300 200' : size === 'card' ? '160 20 440 293' : '0 0 600 400';
+  const tile = COVER_TILE[c.id] || 'khatam';
+  const wide = size === 'lead' || size === 'banner';
+  // light comes from the corner opposite the place name, so the words always sit on the deep end
+  const ga = wide ? 38 + ((h >>> 17) % 28) : 148 + ((h >>> 17) % 28);
+  const style = `${deskVars(c)}${COVER_LIGHT[c.id] ? ';--g2:' + COVER_LIGHT[c.id] : ''};--tx:${(h >>> 3) % 96}px;--ty:${(h >>> 11) % 96}px;--ga:${ga}deg`;
   const word = size === 'thumb' ? '' : `<span class="nz-cover__word" aria-hidden="true">${esc(place || c.name)}</span>`;
   const desk = size === 'thumb' ? '' : `<span class="nz-cover__desk" aria-hidden="true">${esc(c.name)}</span>`;
-  return `<div class="nz-cover nz-cover--${size}" style="${style}" data-motif="${motif}"><i class="nz-cover__lens"></i><i class="nz-cover__lens nz-cover__lens--2"></i><svg class="nz-cover__art" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href="#nz-${motif}" width="600" height="400"/></svg>${desk}${word}</div>`;
+  return `<div class="nz-cover nz-cover--${size} nz-cover--${tile}" style="${style}">${desk}${word}</div>`;
 }
 
 const MIN_W = { lead: 560, wide: 420, card: 300, feature: 460, thumb: 110, banner: 720 };
@@ -226,7 +236,6 @@ ${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(
 <body class="nz ${bodyClass}">
 <div class="nz-scene" aria-hidden="true"><i class="nz-scene__blob nz-scene__blob--a"></i><i class="nz-scene__blob nz-scene__blob--b"></i><i class="nz-scene__blob nz-scene__blob--c"></i><i class="nz-scene__blob nz-scene__blob--d"></i><i class="nz-scene__grain"></i></div>
 ${ambient}
-${MOTIF_SPRITE}
 ${masthead(ctx, active, isHome)}
 <main id="main" class="nz-main">${body}</main>
 ${footer(ctx)}
