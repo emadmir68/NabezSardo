@@ -19,7 +19,7 @@
     d.querySelectorAll('[data-tilt]').forEach(el => {
       let raf = 0;
       el.addEventListener('pointermove', e => {
-        if (raf) return;
+        if (raf || d.documentElement.hasAttribute('data-a11y-motion')) return; // "stop animations" (accessibility panel)
         raf = requestAnimationFrame(() => {
           raf = 0;
           const r = el.getBoundingClientRect();
