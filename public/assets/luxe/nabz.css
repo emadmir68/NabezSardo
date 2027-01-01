@@ -658,3 +658,21 @@ ol,ul{padding:0;list-style:none}
   .nz-follows{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-transparency:reduce){.nz-verify{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,20,60,.85)}}
+
+/* «ریلز خبرهای روز» — glass pill on the archive header and beside «همه خبرها» on the home page (revealed by JS). */
+.nz-daily-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px 0 14px;border-radius:999px;border:1px solid transparent;font:inherit;font-size:14px;font-weight:800;color:#fff;cursor:pointer;white-space:nowrap;background:linear-gradient(120deg,#ee8a2a 0%,#e45096 48%,#7c4ef0 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 24px -12px rgba(228,80,150,.85);transition:transform .35s var(--spring),box-shadow .25s}
+.nz-daily-btn[hidden]{display:none}
+.nz-daily-btn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 14px 28px -12px rgba(228,80,150,.95)}
+.nz-daily-btn[aria-busy=true]{opacity:.7;cursor:progress}
+.nz-daily-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:#fff;stroke-width:1.8}
+.nz-daily-btn .nz-daily-btn__play{fill:#fff;stroke:none}
+.nz-phead__count{flex-wrap:wrap;align-items:center}
+.nz-phead__count .nz-daily-btn{height:32px;font-size:13px;margin-inline-start:auto}
+.nz-daily-btn--head{margin-inline-start:auto}
+.nz-daily-btn--head:not([hidden])+.nz-more{margin-inline-start:0}
+@media (max-width:760px){
+  .nz-daily-btn{height:36px;padding:0 12px 0 10px;font-size:13px}
+  .nz-phead__count .nz-daily-btn{margin-inline-start:0}
+}
+html[data-a11y-motion] .nz-daily-btn,.nz-daily-btn:focus-visible{transform:none}
+@media (prefers-reduced-motion:reduce){.nz-daily-btn{transition:none}}

@@ -1,0 +1,91 @@
+name: Daily news Reel builder — isolated preview
+
+# Deploys branch studio/daily-roundup-reel («ریلز خبرهای روز») as its own read-only Worker on workers.dev, beside the Vision
+# preview (same preview-worker.mjs pattern). It reads only the public production news API and never touches the production
+# Worker, routes, D1, queues, cron, AI, Arvan storage or any messaging channel.
+on:
+  push:
+    branches: [studio/daily-roundup-reel]
+    paths-ignore:
+      - 'cloudflare/headline-cleanup/**'
+      - '.github/workflows/headline-cleanup-d1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-daily-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER_NAME: nabzesardo-daily-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests
+        run: npm test
+      - name: Resolve workers.dev hostname
+        run: |
+          set -euo pipefail
+          SUB=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          test -n "$SUB"
+          echo "PREVIEW_URL=https://$WORKER_NAME.$SUB.workers.dev" >> "$GITHUB_ENV"
+      - name: Write isolated Wrangler config
+        run: |
+          cat > wrangler.daily-preview.jsonc <<EOF
+          {
+            "name": "$WORKER_NAME",
+            "main": "src/luxe/preview-worker.mjs",
+            "compatibility_date": "2026-09-21",
+            "workers_dev": true,
+            "preview_urls": false,
+            "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+            "vars": { "LUXE_ASSET_VERSION": "${GITHUB_SHA}", "PREVIEW_NAME": "$WORKER_NAME" }
+          }
+          EOF
+          cat wrangler.daily-preview.jsonc
+      - name: Deploy preview Worker
+        run: npx wrangler deploy --config wrangler.daily-preview.jsonc
+      - name: Smoke test preview
+        run: |
+          set -euo pipefail
+          # A new workers.dev hostname can answer 404 for a short while after the first deploy.
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 4; done
+          sleep 4
+          for p in / /all-news /category/incidents /local/jiroft "/search?q=%D8%AC%DB%8C%D8%B1%D9%81%D8%AA" /about /editorial-policy /contact /send-news /submit /follow-up /regions /categories; do
+            code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$p")
+            echo "$p -> $code"; test "$code" = 200
+            grep -q 'nz-masthead' /tmp/page.html && grep -q 'nz-scene' /tmp/page.html
+          done
+          for p in /no-such-page /news/zzzzzz; do
+            code=$(curl -sS -o /tmp/page.html -w '%{http_code}' "$PREVIEW_URL$p"); echo "$p -> $code"; test "$code" = 404; grep -q 'nz-scene' /tmp/page.html
+          done
+          # Form endpoints on the preview are dry runs: validated like production, never forwarded.
+          curl -fsS -X POST "$PREVIEW_URL/api/gemini/contact" -H 'content-type: application/json' -H "origin: $PREVIEW_URL" -d '{"name":"preview","contact":"0000","subject":"preview","message":"preview dry run only","website":""}' | grep -q '"dryRun":true'
+          curl -fsS "$PREVIEW_URL/" -o /tmp/home.html --retry 5 --retry-all-errors --retry-delay 3
+          grep -q 'noindex,nofollow' /tmp/home.html
+          ART=$(grep -o 'href="/news/[A-Za-z0-9_-]*"' /tmp/home.html | head -1 | sed 's/href="//;s/"//')
+          echo "article=$ART"; echo "ARTICLE_PATH=$ART" >> "$GITHUB_ENV"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL$ART" -o /tmp/article.html
+          grep -q 'data-article-root' /tmp/article.html
+          curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/nabz.css?v=$GITHUB_SHA" | grep -i 'content-type: text/css'
+          curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/fonts/vazirmatn-var.woff2" >/dev/null
+          for f in nabz-media-studio.js nabz-media.js nabz-media-studio.css mp4-muxer.min.js; do curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/media/$f" >/dev/null; done
+          grep -q "data-article-media-studio" /tmp/article.html
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/all-news" -o /tmp/archive.html
+          grep -q 'data-daily-reel-lazy' /tmp/archive.html && grep -q 'daily-reel-button.js' /tmp/archive.html
+          curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/media/daily-reel-button.js" >/dev/null
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/media/nabz-media-studio.js" | grep -q 'openDaily'
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/api/gemini/articles?summary=1" | grep -q '"articles"'
+          echo "### Daily Reel preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"
