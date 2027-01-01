@@ -254,7 +254,6 @@ html{overflow-x:clip}
 .nz-pg .nz-pg__cur{background:var(--lapis);color:#fbfcfe;border-color:var(--lapis)}
 .nz-pg .nz-pg__gap{background:none;border:0;color:var(--ink-3)}
 .nz-empty{color:var(--ink-2)}
-.nz-main>.nz-wrap>.nz-empty{margin-top:24px}
 
 /* ---------- article ---------- */
 .nz-progress i{background:var(--anar)}
