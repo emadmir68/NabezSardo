@@ -324,6 +324,113 @@
     }).slice(0, 4);
   }
 
+  /* ------------------------------------------------------------------ daily roundup Reel (pure)
+     A day is a Tehran calendar day (Asia/Tehran, 00:00–24:00). Only published, already-public stories,
+     never future-dated, never the same headline twice. */
+  const ROUNDUP = { fps: 30, intro: 3.2, outro: 3.8, per: 5, perChoices: [4, 5, 6], minPer: 3, maxPer: 8, max: 90, warn: 60, fade: 0.45 };
+  const TEHRAN_PARTS = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
+  function toDate(value) { return typeof value === 'number' ? (Number.isFinite(value) ? new Date(value) : null) : parseDate(value); }
+  function tehranParts(value) {
+    const d = toDate(value);
+    if (!d || !TEHRAN_PARTS) return null;
+    const p = {}; for (const x of TEHRAN_PARTS.formatToParts(d)) p[x.type] = x.value;
+    return { day: p.year + '-' + p.month + '-' + p.day, time: (p.hour === '24' ? '00' : p.hour) + ':' + p.minute };
+  }
+  // 'YYYY-MM-DD' of the Tehran day the moment falls on ('' when unreadable).
+  function tehranDay(value) { const p = tehranParts(value); return p ? p.day : ''; }
+  function shiftDay(key, delta) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) return '';
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + delta)).toISOString().slice(0, 10);
+  }
+  const storyTitle = (a, loc) => clean(a && a.title && typeof a.title === 'object' ? a.title[loc || 'fa'] : a && a.title);
+  const storyTime = a => { const d = parseDate(a && a.publishedAt); return d ? d.getTime() : NaN; };
+  const titleKey = s => clean(s).replace(/[\s\u200c.،:؛!؟?…«»"]+/g, '');
+  function publicStories(articles, at, loc) {
+    const seen = new Set();
+    return (articles || []).filter(a => a && a.status === 'published' && storyTitle(a, loc) && storyTime(a) <= at)
+      .sort((a, b) => storyTime(b) - storyTime(a))
+      .filter(a => { const k = titleKey(storyTitle(a, loc)); if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  // Every public story of one Tehran day, newest first.
+  function dayStories(articles, key, opts) {
+    const o = opts || {}, at = o.now == null ? Date.now() : o.now;
+    return publicStories(articles, at, o.locale).filter(a => tehranDay(storyTime(a)) === key);
+  }
+  // The days the picker offers: today and yesterday always, then the recent days that have stories (newest first).
+  function recentDays(articles, opts) {
+    const o = opts || {}, at = o.now == null ? Date.now() : o.now, limit = o.limit || 14, span = o.span || 30;
+    const today = tehranDay(at), oldest = shiftDay(today, -span), counts = new Map();
+    for (const a of publicStories(articles, at, o.locale)) { const k = tehranDay(storyTime(a)); if (k >= oldest) counts.set(k, (counts.get(k) || 0) + 1); }
+    const keys = new Set([today, shiftDay(today, -1), ...[...counts.keys()].sort().reverse()]);
+    return [...keys].sort().reverse().slice(0, Math.max(2, limit)).map(key => Object.assign({ key, count: counts.get(key) || 0 }, dayInfo(key, at)));
+  }
+  // Labels for one day: «خبرهای امروز» / «خبرهای دیروز» / «خبرهای روز», the Persian date and weekday.
+  function dayInfo(key, now) {
+    const at = now == null ? Date.now() : now, today = tehranDay(at);
+    const rel = key === today ? 'today' : key === shiftDay(today, -1) ? 'yesterday' : '';
+    const noon = new Date(key + 'T12:00:00+03:30');
+    let date = '', short = '', weekday = '';
+    try {
+      date = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'long', year: 'numeric' }).format(noon);
+      short = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'long' }).format(noon);
+      weekday = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', weekday: 'long' }).format(noon);
+    } catch { /* keep blanks */ }
+    return { rel, label: rel === 'today' ? 'خبرهای امروز' : rel === 'yesterday' ? 'خبرهای دیروز' : 'خبرهای روز', chip: rel === 'today' ? 'امروز' : rel === 'yesterday' ? 'دیروز' : short, date, short, weekday };
+  }
+  // Publication time on the Tehran clock (۲۱:۴۱), no space after the colon.
+  function tehranTime(value) { const p = tehranParts(value); return p ? faDigits(p.time) : ''; }
+
+  /* Selection model for the builder: an ordered list of ids plus the picked ones. Every call returns a new state. */
+  function selInit(ids, picked) { const order = Array.from(new Set((ids || []).map(String))); return { order, picked: new Set((picked == null ? order : picked).map(String).filter(id => order.includes(id))) }; }
+  function selToggle(s, id, on) { const p = new Set(s.picked), k = String(id); if (!s.order.includes(k)) return s; if (on == null ? !p.has(k) : on) p.add(k); else p.delete(k); return { order: s.order.slice(), picked: p }; }
+  function selAll(s) { return { order: s.order.slice(), picked: new Set(s.order) }; }
+  function selNone(s) { return { order: s.order.slice(), picked: new Set() }; }
+  function selMoveTo(s, from, to) {
+    const order = s.order.slice(), n = order.length;
+    if (from < 0 || from >= n) return { order, picked: new Set(s.picked) };
+    const t = Math.max(0, Math.min(n - 1, to)); const [x] = order.splice(from, 1); order.splice(t, 0, x);
+    return { order, picked: new Set(s.picked) };
+  }
+  function selMove(s, id, delta) { const i = s.order.indexOf(String(id)); return i < 0 ? s : selMoveTo(s, i, i + delta); }
+  function selChosen(s) { return s.order.filter(id => s.picked.has(id)); }
+
+  function roundupPer(per) { const v = Number(per); return Number.isFinite(v) ? Math.max(ROUNDUP.minPer, Math.min(ROUNDUP.maxPer, v)) : ROUNDUP.per; }
+  // How many stories fit in Instagram's 90-second limit at `per` seconds each.
+  function roundupLimit(per) { return Math.max(1, Math.floor((ROUNDUP.max - ROUNDUP.intro - ROUNDUP.outro) / roundupPer(per) + 1e-9)); }
+  function roundupDuration(count, per) { return ROUNDUP.intro + Math.max(0, count) * roundupPer(per) + ROUNDUP.outro; }
+  /* The roundup timeline: intro (wordmark, heartbeat, «خبرهای امروز» and the date), one segment per story in the
+     chosen order, outro (nabzesardo.ir). Each segment's text block is laid out here so tests can check the safe zone. */
+  function planRoundup(input, measure, opts) {
+    const o = opts || {}, per = roundupPer(o.per == null ? input.per : o.per), withSummary = o.summary == null ? input.summary !== false : !!o.summary;
+    const all = Array.isArray(input.items) ? input.items.filter(it => it && clean(it.title)) : [];
+    const limit = roundupLimit(per), items = all.slice(0, limit);
+    const S = FORMATS.reel.safe, bottom = S.bottom, minTop = 820;
+    const scenes = []; let t = ROUNDUP.intro;
+    items.forEach((item, i) => {
+      const head = fitText(item.title, { maxWidth: 820, maxLines: 4, maxHeight: 340, lineHeight: 1.4, sizes: [68, 64, 60, 56, 52, 48, 46], measure: (s, z) => measure(s, z, 900) });
+      const text = withSummary ? summaryOf(item, 170) : '';
+      let sum = text ? fitText(text, { maxWidth: 820, maxLines: head.lines.length >= 4 ? 1 : 2, lineHeight: 1.6, sizes: [36, 34, 32], measure: (s, z) => measure(s, z, 500) }) : null;
+      if (sum && !sum.lines.length) sum = null;
+      const contentH = 64 + 40 + head.lines.length * head.size * 1.4 + 26 + (sum ? sum.lines.length * sum.size * 1.6 + 12 : 0) + 44;
+      const panelTop = Math.max(minTop, Math.round(bottom - contentH));
+      scenes.push({ kind: 'story', index: i, count: items.length, start: t, end: t + per, head, sum, panelTop, panelBottom: bottom });
+      t += per;
+    });
+    const duration = t + ROUNDUP.outro;
+    return {
+      roundup: true, duration, fps: ROUNDUP.fps, frames: Math.round(duration * ROUNDUP.fps), per, summary: withSummary,
+      intro: [0, ROUNDUP.intro], outro: [t, duration], scenes, dropped: all.length - items.length, limit, warn: duration > ROUNDUP.warn
+    };
+  }
+  function roundupCaption(input) {
+    const info = dayInfo(input.day, input.now);
+    const list = (input.items || []).map((it, i) => faDigits(i + 1) + '. ' + clean(it.title));
+    const tags = ['#نبض_ساردو', '#جنوب_کرمان', '#ساردوئیه', '#جیرفت'];
+    return [info.label + (info.date ? '، ' + info.date : ''), list.join('\n'), '🔗 همه خبرها در ' + SITE, tags.join(' ')].filter(Boolean).join('\n\n');
+  }
+  function roundupFileBase(input) { return 'nabz-sardo-roundup-' + (/^\d{4}-\d{2}-\d{2}$/.test(String(input.day || '')) ? input.day : 'day'); }
+
   /* ================================================================== browser-only: drawing */
   const ease = x => { const v = Math.min(1, Math.max(0, x)); return v * v * (3 - 2 * v); };
   const easeOut = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
@@ -748,6 +855,188 @@
     c.restore();
   }
 
+  /* ------------------------------------------------------------------ daily roundup Reel frames */
+  let heroCv = null;
+  // Full-bleed photo (Ken Burns) or designed cover that dissolves into the colour field above the reading panel.
+  function roundupHero(c, item, desk, W, h, kb, time, index) {
+    if (!heroCv) heroCv = document.createElement('canvas');
+    if (heroCv.width !== W || heroCv.height !== h) { heroCv.width = W; heroCv.height = h; }
+    const oc = heroCv.getContext('2d');
+    oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = 'source-over'; oc.globalAlpha = 1; oc.direction = 'rtl';
+    oc.clearRect(0, 0, W, h);
+    const art = item.art;
+    if (art && art.image) {
+      drawCover(oc, art.image, 0, 0, W, h, kb.zoom, kb.fx, kb.fy);
+      const sh = oc.createLinearGradient(0, 0, 0, h);
+      sh.addColorStop(0, 'rgba(8,14,46,.58)'); sh.addColorStop(0.24, 'rgba(8,14,46,.08)'); sh.addColorStop(0.62, 'rgba(8,14,46,0)'); sh.addColorStop(1, 'rgba(20,40,110,.35)');
+      oc.fillStyle = sh; oc.fillRect(0, 0, W, h);
+    } else {
+      oc.save(); oc.translate(W / 2, h / 2); oc.scale(kb.zoom * 0.96, kb.zoom * 0.96); oc.translate(-W / 2, -h / 2);
+      designedCover(oc, 0, 0, W, h, desk, item.place, time + index * 3.1); oc.restore();
+      const sh = oc.createLinearGradient(0, 0, 0, h * 0.3); sh.addColorStop(0, 'rgba(8,14,46,.42)'); sh.addColorStop(1, 'rgba(8,14,46,0)');
+      oc.fillStyle = sh; oc.fillRect(0, 0, W, h * 0.3);
+    }
+    oc.globalCompositeOperation = 'destination-in';
+    const m = oc.createLinearGradient(0, h - 420, 0, h); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+    oc.fillStyle = m; oc.fillRect(0, 0, W, h);
+    oc.globalCompositeOperation = 'source-over';
+    c.drawImage(heroCv, 0, 0);
+  }
+  function drawRoundupStory(c, input, plan, s, time, alpha) {
+    const W = 1080, S = FORMATS.reel.safe, R = S.right, L = 72, CR = 1008, F = ROUNDUP.fade;
+    const item = input.items[s.index], desk = deskOf(item.category);
+    const lt = time - s.start, u = Math.max(0, Math.min(1, (time - s.start + F) / (s.end - s.start + 2 * F)));
+    const enter = easeOut((lt + F) / 0.9);
+    c.save(); c.globalAlpha *= alpha;
+    const dir = s.index % 2 ? -1 : 1;
+    roundupHero(c, item, desk, W, s.panelTop + 280, { zoom: 1.05 + 0.11 * u, fx: 0.5 + dir * 0.12 * (u - 0.5), fy: 0.4 + 0.06 * u }, time, s.index);
+    // top: brand, day label, story counter (all inside Instagram's safe area)
+    brandPill(c, R, S.top, 76);
+    const info = dayInfo(input.day, input.now);
+    c.font = font(28, 800);
+    // «امروز، ۱۱ دی» / «دیروز، ۱۰ دی» / «۱ دی» (no bullet next to digits: in Vazirmatn «•» reads like the Persian zero «۰»)
+    const dayText = info.rel ? info.chip + (info.short ? '، ' + info.short : '') : (info.short || info.label);
+    chip(c, dayText, R, S.top + 96, 60, null, { fill: 'rgba(255,255,255,.18)' });
+    const count = 'خبر ' + faDigits(s.index + 1) + ' از ' + faDigits(s.count);
+    c.font = font(28, 800); const cw0 = c.measureText(count).width + 60;
+    pill(c, S.left, S.top + 8, cw0, 60, { fill: 'rgba(255,255,255,.9)', stroke: '#fff' });
+    rtl(c, count, S.left + cw0 / 2, S.top + 40, 28, INK, 800, 'center');
+    // reading panel
+    const rise = (1 - enter) * 46, top = s.panelTop + rise;
+    glass(c, L, top, CR - L, s.panelBottom - top, 44, { tint: desk.g[1] });
+    const deskName = clean(item.categoryName) || desk.name;
+    const cw = chip(c, deskName, R - 10, top - 32, 64, desk.g);
+    if (clean(item.place) && clean(item.place) !== deskName) chip(c, clean(item.place), R - 10 - cw - 14, top - 32, 64, null, { fill: 'rgba(255,255,255,.94)', color: desk.ink, stroke: '#fff' });
+    let y = top + 64;
+    const when = tehranTime(item.date), meta = [when ? 'ساعت ' + when : '', info.weekday].filter(Boolean).join('، ');
+    if (meta) rtl(c, meta, R - 20, y, 28, desk.ink, 800);
+    y += 40;
+    const h = s.head, step = h.size * 1.4;
+    textLines(c, h.lines, R - 20, y, h.size, step, INK, 900, { rise: 24, reveal: i => easeOut((lt + 0.1 - i * 0.16) / 0.5) });
+    y += h.lines.length * step + 10;
+    const bar = easeOut((lt - 0.2) / 0.8);
+    if (bar > 0) { const g = c.createLinearGradient(R - 20 - 200, 0, R - 20, 0); g.addColorStop(0, hexA(desk.g[2], 0)); g.addColorStop(1, desk.g[0]); c.fillStyle = g; c.fillRect(R - 20 - 200 * bar, y, 200 * bar, 5); }
+    y += 16;
+    if (s.sum) textLines(c, s.sum.lines, R - 20, y, s.sum.size, s.sum.size * 1.6, INK2, 500, { rise: 16, reveal: i => easeOut((lt - 0.45 - i * 0.2) / 0.5) });
+    c.restore();
+  }
+  function roundupThumb(c, item, x, y, w, h, r, t) {
+    const desk = deskOf(item.category);
+    c.save(); c.shadowColor = 'rgba(10,20,70,.4)'; c.shadowBlur = 30; c.shadowOffsetY = 12; c.fillStyle = '#1e3f8e'; rr(c, x, y, w, h, r); c.fill(); c.restore();
+    c.save(); rr(c, x, y, w, h, r); c.clip();
+    if (item.art && item.art.image) drawCover(c, item.art.image, x, y, w, h, 1.02, 0.5, 0.42);
+    else designedCover(c, x, y, w, h, desk, item.place, t || 0);
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2; rr(c, x, y, w, h, r); c.stroke();
+  }
+  function renderRoundupFrame(c, input, plan, time) {
+    const W = 1080, H = 1920, F = ROUNDUP.fade;
+    c.save(); c.setTransform(c.canvas.width / W, 0, 0, c.canvas.height / H, 0, 0); c.direction = 'rtl';
+    mesh(c, W, H, time, null);
+    const i1 = plan.intro[1], o0 = plan.outro[0];
+    for (const s of plan.scenes) {
+      if (time < s.start - F || time > s.end + F) continue;
+      const a = Math.min(ease((time - (s.start - F)) / (2 * F)), 1 - ease((time - (s.end - F)) / (2 * F)));
+      if (a > 0.002) drawRoundupStory(c, input, plan, s, time, a);
+    }
+    const info = dayInfo(input.day, input.now);
+    // Intro: wordmark + heartbeat, «خبرهای امروز», the date, the story count and a strip of the day's covers.
+    const introA = 1 - ease((time - (i1 - F)) / (2 * F));
+    if (introA > 0.002) {
+      c.save(); c.globalAlpha = introA;
+      const s = 0.92 + 0.08 * easeOut(time / 1.2);
+      c.save(); c.translate(W / 2, 720); c.scale(s, s); c.translate(-W / 2, -720);
+      c.globalAlpha = introA * ease(time / 0.6);
+      wordmark(c, W / 2, 720, 140, { align: 'center' });
+      c.globalAlpha = introA;
+      heartbeat(c, W / 2 - 310, 772, 3.8, { progress: easeOut((time - 0.3) / 1.3), width: 9, glow: 'rgba(126,231,255,.9)', blur: 30 });
+      c.restore();
+      c.globalAlpha = introA * ease((time - 0.8) / 0.5);
+      c.save(); c.shadowColor = 'rgba(10,20,80,.55)'; c.shadowBlur = 30;
+      rtl(c, info.label, W / 2, 1040 + (1 - easeOut((time - 0.8) / 0.6)) * 30, 84, '#ffffff', 900, 'center'); c.restore();
+      c.globalAlpha = introA * ease((time - 1.05) / 0.5);
+      rtl(c, [info.weekday, info.date].filter(Boolean).join('، '), W / 2, 1132, 42, 'rgba(255,255,255,.95)', 700, 'center');
+      c.globalAlpha = introA * ease((time - 1.3) / 0.5);
+      const cnt = faDigits(plan.scenes.length) + ' خبر'; c.font = font(30, 800); const cw = Math.max(170, c.measureText(cnt).width + 80);
+      chip(c, cnt, W / 2 + cw / 2, 1188, 66, ['#22c6e0', '#3f5ee8', '#c447a0']);
+      const thumbs = plan.scenes.slice(0, 5), tw = 150, th = 176, gap = 18, total = thumbs.length * tw + (thumbs.length - 1) * gap;
+      thumbs.forEach((sc, k) => {
+        const p = easeOut((time - 1.5 - k * 0.12) / 0.6); if (p <= 0) return;
+        c.save(); c.globalAlpha = introA * p;
+        const x = W / 2 + total / 2 - (k + 1) * tw - k * gap; // right to left
+        roundupThumb(c, input.items[sc.index], x, 1282 + (1 - p) * 40, tw, th, 26, k);
+        c.restore();
+      });
+      c.restore();
+    }
+    // Outro: site and call to action on a glass card.
+    const outA = ease((time - (o0 - F)) / (2 * F));
+    if (outA > 0.002) {
+      const lt = time - o0 + F;
+      c.save(); c.globalAlpha = outA;
+      const y = 640 + (1 - easeOut(lt / 0.9)) * 60;
+      glass(c, 110, y, 860, 640, 48, { alpha: 0.18, shadow: 50 });
+      wordmark(c, W / 2, y + 190, 124, { align: 'center' });
+      heartbeat(c, W / 2 - 180, y + 222, 2.2, { progress: easeOut((lt - 0.2) / 1.2), width: 8, glow: 'rgba(126,231,255,.9)' });
+      c.globalAlpha = outA * ease((lt - 0.6) / 0.5);
+      rtl(c, info.rel === 'today' ? 'همه خبرهای امروز در' : 'همه خبرهای روز در', W / 2, y + 412, 36, 'rgba(255,255,255,.95)', 700, 'center');
+      c.save(); c.shadowColor = 'rgba(126,231,255,.8)'; c.shadowBlur = 24; ltr(c, SITE, W / 2, y + 482, 62, '#ffffff', 900, 'center'); c.restore();
+      c.globalAlpha = outA * ease((lt - 1.1) / 0.5);
+      c.font = font(30, 800); const cta = 'نبض ساردو را دنبال کنید'; const cw = c.measureText(cta).width + 90;
+      chip(c, cta, W / 2 + cw / 2, y + 548, 72, ['#22c6e0', '#3f5ee8', '#c447a0']);
+      c.restore();
+    }
+    // Segmented progress rail (one segment per story), above Instagram's caption area.
+    const n = Math.max(1, plan.scenes.length), x0 = 300, x1 = 780, gap = n > 12 ? 4 : 8, sw = (x1 - x0 - gap * (n - 1)) / n;
+    c.save(); c.globalAlpha = 0.92;
+    plan.scenes.forEach((s, k) => {
+      const x = x1 - (k + 1) * sw - k * gap, p = Math.max(0, Math.min(1, (time - s.start) / (s.end - s.start)));
+      c.fillStyle = 'rgba(255,255,255,.24)'; rr(c, x, 1500, sw, 6, 3); c.fill();
+      if (p > 0) { const g = c.createLinearGradient(x + sw, 0, x, 0); g.addColorStop(0, '#7ee7ff'); g.addColorStop(1, '#ff9fd0'); c.fillStyle = g; rr(c, x + sw - Math.max(4, sw * p), 1500, Math.max(4, sw * p), 6, 3); c.fill(); }
+    });
+    c.restore();
+    c.restore();
+  }
+  /* The roundup cover / Story still (1080×1920). Everything important sits inside the central 3:4 crop
+     (y 240–1680), so it also works as the Reel's grid cover. */
+  function renderRoundupStill(c, input) {
+    const W = 1080, H = 1920, S = FORMATS.story.safe, R = S.right, L = S.left, m = measurer(c);
+    const info = dayInfo(input.day, input.now), items = input.items || [];
+    c.save(); c.setTransform(c.canvas.width / W, 0, 0, c.canvas.height / H, 0, 0); c.direction = 'rtl';
+    mesh(c, W, H, 1.6, null);
+    brandPill(c, R - 6, 262, 84);
+    c.save(); c.shadowColor = 'rgba(10,20,80,.5)'; c.shadowBlur = 30;
+    rtl(c, info.label, R - 6, 446, 92, '#ffffff', 900); c.restore();
+    rtl(c, [info.weekday, info.date].filter(Boolean).join('، '), R - 6, 532, 40, 'rgba(255,255,255,.95)', 700);
+    heartbeat(c, L + 10, 404, 1.9, { width: 7, glow: 'rgba(126,231,255,.85)' });
+    const shown = items.slice(0, 6), n = Math.max(1, shown.length), top = 600, avail = 1530 - top, gap = 18;
+    const rh = Math.min(176, (avail - gap * (n - 1)) / n), th = rh - 24;
+    shown.forEach((it, i) => {
+      const y = top + i * (rh + gap), desk = deskOf(it.category);
+      glass(c, L, y, R - L, rh, 30, { tint: desk.g[1], shadow: 34 });
+      const tx = R - 12 - th;
+      roundupThumb(c, it, tx, y + 12, th, th, 22, i);
+      c.save(); c.font = font(24, 900); const nb = faDigits(i + 1), bw = Math.max(44, c.measureText(nb).width + 24); c.restore();
+      pill(c, tx + th - bw - 8, y + 20, bw, 44, { grad: desk.g });
+      rtl(c, faDigits(i + 1), tx + th - 8 - bw / 2, y + 43, 24, '#ffffff', 900, 'center');
+      const right = tx - 24, maxW = right - (L + 28);
+      const head = fitText(it.title, { maxWidth: maxW, maxLines: rh >= 150 ? 2 : 1, sizes: [40, 38, 36, 34, 32, 30], lineHeight: 1.36, measure: (s, z) => m(s, z, 900) });
+      const meta = [clean(it.categoryName) || desk.name, clean(it.place), tehranTime(it.date)].filter(Boolean).join('، ');
+      const blockH = head.lines.length * head.size * 1.36 + 36;
+      let yy = y + (rh - blockH) / 2;
+      textLines(c, head.lines, right, yy, head.size, head.size * 1.36, INK, 900);
+      yy += head.lines.length * head.size * 1.36 + 4;
+      rtl(c, meta, right, yy + 16, 24, desk.ink, 800);
+    });
+    const more = items.length - shown.length;
+    const fy = 1590;
+    if (more > 0) rtl(c, 'و ' + faDigits(more) + ' خبر دیگر در ریلز', R - 6, fy - 18, 30, '#ffffff', 800);
+    accentRule(c, L + 40, fy + 14, R - L - 80);
+    rtl(c, 'مرور کامل در', R - 6, fy + 58, 30, 'rgba(255,255,255,.95)', 700);
+    c.save(); c.shadowColor = 'rgba(126,231,255,.8)'; c.shadowBlur = 20; ltr(c, SITE, L + 6, fy + 58, 40, '#ffffff', 900); c.restore();
+    c.restore();
+  }
+
   /* ------------------------------------------------------------------ full-text Story page drawing */
   function drawStoryPage(ctx, page, index, total, input) {
     const W = PAGE.width, H = PAGE.height, edge = 950;
@@ -879,8 +1168,9 @@
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.4;
     lp.connect(master); master.connect(ctx.destination);
     const chords = [[174.61, 220, 261.63, 329.63], [146.83, 220, 261.63, 349.23], [130.81, 196, 246.94, 329.63], [155.56, 233.08, 293.66, 349.23]];
-    const span = dur / chords.length;
-    chords.forEach((ch, ci) => ch.forEach((f, i) => {
+    // Four chords over a short Reel; a long roundup cycles them so the harmony keeps moving (~8 s each).
+    const steps = Math.max(chords.length, Math.ceil(dur / 8)), span = dur / steps;
+    Array.from({ length: steps }, (_, k) => chords[k % chords.length]).forEach((ch, ci) => ch.forEach((f, i) => {
       for (const det of [-4, 4]) {
         const o = ctx.createOscillator(); o.type = i === 0 ? 'sine' : 'triangle'; o.frequency.value = f; o.detune.value = det;
         const g = ctx.createGain(); const st = ci * span, en = st + span + 1.2;
@@ -940,15 +1230,34 @@
   }
   /* Make the Reel. Returns a File (video/mp4, or video/webm where the browser cannot write MP4). */
   async function makeReel(input, art, opts) {
+    return encodeReel(opts, c => planReel(input, measurer(c)), (c, plan, t) => renderReelFrame(c, input, art, plan, t), plan => fileBase(input) + (plan.digest ? '-digest' : '-reel'));
+  }
+  /* The daily roundup Reel (up to 90 s): same encoder, same fallbacks, same AAC-only rule. */
+  async function makeRoundupReel(input, opts) {
+    const o = opts || {};
+    return encodeReel(o, c => planRoundup(input, measurer(c), { per: o.per, summary: o.summary }), (c, plan, t) => renderRoundupFrame(c, input, plan, t), () => roundupFileBase(input));
+  }
+  async function roundupStillFile(input) {
+    await loadFonts();
+    const cv = canvasFor(1080, 1920), c = cv.getContext('2d', { alpha: false });
+    renderRoundupStill(c, input);
+    const blob = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('export-failed')), 'image/png'));
+    cv.width = cv.height = 0;
+    return new File([blob], roundupFileBase(input) + '-cover.png', { type: 'image/png' });
+  }
+  async function encodeReel(opts, planFor, drawFor, nameFor) {
     const o = Object.assign({ audio: true, onProgress: () => {}, signal: null }, opts || {});
     await loadFonts();
     const W = 1080, H = 1920;
     const cv = canvasFor(W, H), c = cv.getContext('2d', { alpha: false });
-    const plan = planReel(input, measurer(c));
+    const plan = planFor(c);
+    const draw = t => drawFor(c, plan, t);
     const total = plan.frames, fps = plan.fps;
     const check = () => { if (o.signal && o.signal.aborted) throw new DOMException('cancelled', 'AbortError'); };
-    const name = fileBase(input) + (plan.digest ? '-digest' : '-reel');
+    const name = nameFor(plan);
     const vcfg = await pickVideoCodec(W, H, fps);
+    // Long roundups use a slightly lower bitrate so a 90-second file stays light on phones.
+    if (vcfg && plan.duration > 45) vcfg.bitrate = 4000000;
     try {
       if (vcfg) {
         const Mp4Muxer = await loadMuxer();
@@ -964,7 +1273,7 @@
         venc.configure(vcfg);
         for (let i = 0; i < total; i++) {
           check(); if (failure) throw failure;
-          renderReelFrame(c, input, art, plan, i / fps);
+          draw(i / fps);
           const frame = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
           venc.encode(frame, { keyFrame: i % (fps * 2) === 0 }); frame.close();
           while (venc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
@@ -993,11 +1302,11 @@
         o.onProgress(100);
         return { file: new File([buf], name + '.mp4', { type: 'video/mp4' }), plan, audio: !!audioBuffer, mode: 'mp4' };
       }
-      return await recordReel(cv, c, input, art, plan, name, o);
+      return await recordReel(cv, draw, plan, name, o);
     } finally { cv.width = cv.height = 0; }
   }
   // Real-time fallback (MediaRecorder) for browsers without WebCodecs H.264.
-  async function recordReel(cv, c, input, art, plan, name, o) {
+  async function recordReel(cv, draw, plan, name, o) {
     if (typeof MediaRecorder === 'undefined' || !cv.captureStream) throw new Error('video-unsupported');
     const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const type = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } });
@@ -1030,7 +1339,7 @@
           if (o.signal && o.signal.aborted) { fail(new DOMException('cancelled', 'AbortError')); return; }
           if (document.hidden) { fail(new Error('page-hidden')); return; }
           const t = (performance.now() - start) / 1000;
-          renderReelFrame(c, input, art, plan, Math.min(plan.duration, t));
+          draw(Math.min(plan.duration, t));
           o.onProgress(Math.min(99, Math.floor(t * 100 / plan.duration)));
           if (t >= plan.duration) { stop(); return; }
           requestAnimationFrame(tick);
@@ -1066,8 +1375,10 @@
     FONT, FORMATS, VARIANTS, DESKS, REEL, PAGE, SITE, WORDMARK,
     clean, fixColon, faDigits, deskOf, wrapText, balance, fitText, sentences, leadOf, summaryOf, parseDate, persianDate, caption, fileBase,
     planReel, storyParagraphs, paginateStory, justifyText, extractText, zipFiles, crc32, dailyHeadlines,
+    ROUNDUP, tehranDay, tehranTime, shiftDay, dayInfo, dayStories, recentDays, planRoundup, roundupLimit, roundupDuration, roundupPer, roundupCaption, roundupFileBase,
+    selInit, selToggle, selAll, selNone, selMove, selMoveTo, selChosen,
     // browser
-    loadFonts, loadArt, renderStill, renderReelFrame, drawStoryPage, stillFile, renderStoryPages, makeReel, videoSupport, soundtrack, fromArticleRoot, measurer
+    loadFonts, loadArt, renderStill, renderReelFrame, renderRoundupFrame, renderRoundupStill, drawStoryPage, stillFile, roundupStillFile, renderStoryPages, makeReel, makeRoundupReel, videoSupport, soundtrack, fromArticleRoot, measurer
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') global.NabzMedia = api;

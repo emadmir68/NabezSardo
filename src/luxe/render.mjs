@@ -133,9 +133,17 @@ function ranked(items, ctx) {
 
 const ARROW = '<svg class="nz-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>';
 const SEARCH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>';
-function sectionHead(title, { href = '', link = 'همه', c = null, id = '', sub = '' } = {}) {
-  return `<header class="nz-shead"${c ? ` style="${deskVars(c)}"` : ''}><h2${id ? ` id="${id}"` : ''}>${c ? '<i class="nz-dot" aria-hidden="true"></i>' : ''}${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}${href ? `<a class="nz-more" href="${href}">${esc(link)}${ARROW}</a>` : ''}</header>`;
+function sectionHead(title, { href = '', link = 'همه', c = null, id = '', sub = '', tool = '' } = {}) {
+  return `<header class="nz-shead"${c ? ` style="${deskVars(c)}"` : ''}><h2${id ? ` id="${id}"` : ''}>${c ? '<i class="nz-dot" aria-hidden="true"></i>' : ''}${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}${tool}${href ? `<a class="nz-more" href="${href}">${esc(link)}${ARROW}</a>` : ''}</header>`;
 }
+
+/* «ریلز خبرهای روز»: server-rendered hidden; /assets/media/daily-reel-button.js (~1 KB) reveals it where the browser
+   can draw the Reel and loads the media studio only when pressed. Nothing here reads or writes data on the server. */
+const REEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="2.5" width="16" height="19" rx="4.5"/><path d="M10.2 9.1v5.8l4.9-2.9z" class="nz-daily-btn__play"/></svg>';
+export function dailyReelButton(ctx, variant = '') {
+  return `<button type="button" class="nz-daily-btn${variant ? ' nz-daily-btn--' + variant : ''}" data-daily-reel-lazy hidden aria-haspopup="dialog">${REEL_ICON}<span>ریلز خبرهای روز</span></button>`;
+}
+function dailyReelScript(ctx) { return `<script src="/assets/media/daily-reel-button.js?v=${encodeURIComponent(ctx.version || LUXE_VERSION)}" defer></script>`; }
 
 /* ---------- shell ---------- */
 function masthead(ctx, active, isHome) {
@@ -270,7 +278,7 @@ function home(ctx) {
 
   const chips = `<nav class="nz-wrap nz-desk-chips" aria-label="سرویس‌های خبری">${CATEGORIES.map(c => `<a class="nz-chip" style="${deskVars(c)}" href="/category/${c.slug}"><i class="nz-dot" aria-hidden="true"></i>${esc(c.name)}</a>`).join('')}</nav>`;
 
-  const bento = featureA ? `<section class="nz-wrap nz-section" aria-labelledby="nz-bento-h">${sectionHead('گزارش‌های امروز', { id: 'nz-bento-h', href: '/all-news', link: 'همه خبرها' })}<div class="nz-bento">${storyCard(featureA, ctx, { size: 'feature', deck: 200, cls: 'nz-card--feature' })}${bentoA.map(a => storyCard(a, ctx)).join('')}</div></section>` : '';
+  const bento = featureA ? `<section class="nz-wrap nz-section" aria-labelledby="nz-bento-h">${sectionHead('گزارش‌های امروز', { id: 'nz-bento-h', href: '/all-news', link: 'همه خبرها', tool: dailyReelButton(ctx, 'head') })}<div class="nz-bento">${storyCard(featureA, ctx, { size: 'feature', deck: 200, cls: 'nz-card--feature' })}${bentoA.map(a => storyCard(a, ctx)).join('')}</div></section>` : '';
 
   const most = popular.length >= 3 ? `<section class="nz-wrap nz-section" aria-labelledby="nz-most-h"><div class="nz-glass nz-most">${sectionHead('پربازدیدترین‌ها', { id: 'nz-most-h', sub: 'خبرهایی که این روزها بیشتر خوانده شده‌اند' })}${ranked(popular, ctx)}</div></section>` : '';
 
@@ -298,7 +306,7 @@ function home(ctx) {
 
   const body = `${top}${chips}${bento}${most}${deskHtml ? `<div class="nz-wrap nz-section nz-desks">${deskHtml}</div>` : ''}${regions}${short}${cta}`;
   return page(ctx, {
-    title: '', canonical: '/', active: 'home', body, bodyClass: 'nz-home', isHome: true,
+    title: '', canonical: '/', active: 'home', body, bodyClass: 'nz-home', isHome: true, scripts: bento ? dailyReelScript(ctx) : '',
     og: { image: lp || '' },
     schema: { '@context': 'https://schema.org', '@type': 'NewsMediaOrganization', name: 'نبض ساردو', url: SITE, logo: SITE + '/assets/logo.svg' }
   });
@@ -325,12 +333,12 @@ function pageHead({ title, eyebrow, intro = '', c = null, g = null, crumbs = [],
   return `<section class="nz-wrap nz-phead-wrap"><div class="nz-phead nz-glass"${style}><div class="nz-phead__art" aria-hidden="true"><i class="nz-cover__lens"></i><i class="nz-cover__lens nz-cover__lens--2"></i></div><nav class="nz-crumbs" aria-label="مسیر">${cr}</nav>${eyebrow ? `<span class="nz-phead__eyebrow">${esc(eyebrow)}</span>` : ''}<h1>${esc(title)}</h1>${intro ? `<p class="nz-phead__intro">${esc(intro)}</p>` : ''}${extra}</div></section>`;
 }
 
-function listingPage(ctx, { title, eyebrow, intro, items, canonical, active, base, params = {}, filters = '', c = null, g = null }) {
+function listingPage(ctx, { title, eyebrow, intro, items, canonical, active, base, params = {}, filters = '', c = null, g = null, dailyReel = false }) {
   const per = 24;
   const pages = Math.max(1, Math.ceil(items.length / per));
   const pageNo = Math.min(pages, Math.max(1, parseInt(params.page || '1', 10) || 1));
   const slice = items.slice((pageNo - 1) * per, pageNo * per);
-  const count = `<div class="nz-phead__count"><span class="nz-chip-glass">${faDigits(items.length)} خبر</span>${pages > 1 ? `<span class="nz-chip-glass">صفحه ${faDigits(pageNo)} از ${faDigits(pages)}</span>` : ''}</div>`;
+  const count = `<div class="nz-phead__count"><span class="nz-chip-glass">${faDigits(items.length)} خبر</span>${pages > 1 ? `<span class="nz-chip-glass">صفحه ${faDigits(pageNo)} از ${faDigits(pages)}</span>` : ''}${dailyReel ? dailyReelButton(ctx) : ''}</div>`;
   let grid = '<div class="nz-empty nz-glass">خبری با این مشخصات پیدا نشد.</div>';
   if (slice.length) {
     let openers = [];
@@ -343,7 +351,7 @@ function listingPage(ctx, { title, eyebrow, intro, items, canonical, active, bas
     grid = `${openers.length ? `<div class="nz-opener">${storyLead(openers[0], ctx)}<div class="nz-opener__side">${openers.slice(1).map(a => storyCard(a, ctx, { cls: 'nz-card--side' })).join('')}</div></div>` : ''}<div class="nz-grid3">${rest.map(a => storyCard(a, ctx)).join('')}</div>`;
   }
   const body = `${pageHead({ title, eyebrow, intro, c, g, crumbs: [['', title]], extra: count + filters })}<div class="nz-wrap nz-listing">${grid}${pagination(base, params, pageNo, pages)}</div>`;
-  return page(ctx, { title: pageNo > 1 ? `${title} — صفحه ${faDigits(pageNo)}` : title, description: intro, canonical: canonical + (pageNo > 1 ? '?page=' + pageNo : ''), active, body, bodyClass: 'nz-list-page', ticker: false });
+  return page(ctx, { title: pageNo > 1 ? `${title} — صفحه ${faDigits(pageNo)}` : title, description: intro, canonical: canonical + (pageNo > 1 ? '?page=' + pageNo : ''), active, body, bodyClass: 'nz-list-page', ticker: false, scripts: dailyReel ? dailyReelScript(ctx) : '' });
 }
 
 function archive(ctx, params) {
@@ -357,7 +365,7 @@ function archive(ctx, params) {
   const keep = {};
   for (const k of ['q', 'category', 'region', 'page']) if (params[k]) keep[k] = params[k];
   const filters = `<form class="nz-filters" action="/all-news" method="get"><label><span>جستجو</span><input type="search" name="q" value="${esc(params.q || '')}" placeholder="عبارت مورد نظر"></label><label><span>سرویس</span><select name="category"><option value="">همه سرویس‌ها</option>${CATEGORIES.map(c => `<option value="${c.slug}"${cat && cat.id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label><span>منطقه</span><select name="region"><option value="">همه مناطق</option>${REGIONS.map(r => `<option value="${r.slug}"${reg && reg.id === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label><button class="nz-btn nz-btn--ink" type="submit">اعمال</button>${cat || reg || q ? '<a class="nz-btn nz-btn--ghost" href="/all-news">حذف فیلترها</a>' : ''}</form>`;
-  return listingPage(ctx, { title: 'همه خبرها', eyebrow: 'آرشیو نبض ساردو', intro: 'آرشیو کامل خبرهای منتشرشده به ترتیب زمان انتشار.', items, canonical: '/all-news', active: 'all', base: '/all-news', params: keep, filters, g: ['#3d5ce0', '#22b4d0', '#9a63f2'] });
+  return listingPage(ctx, { title: 'همه خبرها', eyebrow: 'آرشیو نبض ساردو', intro: 'آرشیو کامل خبرهای منتشرشده به ترتیب زمان انتشار.', items, canonical: '/all-news', active: 'all', base: '/all-news', params: keep, filters, g: ['#3d5ce0', '#22b4d0', '#9a63f2'], dailyReel: true });
 }
 
 function categoryPage(ctx, c, params) {
