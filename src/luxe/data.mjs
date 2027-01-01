@@ -5,15 +5,15 @@
 // palette (`g`) for its glass covers, glows and chips. Photos are never tinted.
 export const CATEGORIES = [
   { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', motif: 'contour', color: '#0b6e6e', g: ['#0e9f9a', '#38d6c4', '#2a5fe0'] },
-  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'ripple', color: '#b3261e', g: ['#d6363a', '#ff9353', '#7d1f63'] },
-  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'rain', color: '#0b5ea8', g: ['#1f6fe0', '#2fc6e0', '#6a4ff0'] },
-  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'girih', color: '#3446a8', g: ['#3d5ce0', '#9a63f2', '#22b4d0'] },
-  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'arch', color: '#6b2fa8', g: ['#6d3ae6', '#d0458a', '#2f2c8f'] },
-  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'star', color: '#a14a0d', g: ['#ee8a2a', '#e65a82', '#8a3fd6'] },
-  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'track', color: '#14733f', g: ['#14a868', '#2cd3b0', '#1f6fe0'] },
+  { id: 'incidents', slug: 'incidents', name: 'حوادث', motif: 'ripple', color: '#b3261e', g: ['#c8283f', '#f08a4b', '#7a1a3a'] },
+  { id: 'weather', slug: 'weather', name: 'آب‌وهوا', motif: 'rain', color: '#0b5ea8', g: ['#1f6fe0', '#2fc6e0', '#1d3f8f'] },
+  { id: 'social', slug: 'social', name: 'اجتماعی', motif: 'girih', color: '#3446a8', g: ['#2b55d9', '#f2a541', '#0f8a9a'] },
+  { id: 'politics', slug: 'politics', name: 'سیاسی', motif: 'arch', color: '#24348f', g: ['#1d3f8f', '#e0703f', '#13306f'] },
+  { id: 'culture', slug: 'culture', name: 'فرهنگی', motif: 'star', color: '#a14a0d', g: ['#d9772a', '#f2a541', '#b8324a'] },
+  { id: 'sports', slug: 'sports', name: 'ورزش', motif: 'track', color: '#0f6636', g: ['#14a868', '#2cd3b0', '#1f6fe0'] },
   { id: 'agriculture', slug: 'agriculture', name: 'کشاورزی', motif: 'palm', color: '#4d6b0a', g: ['#6fb51c', '#f0b52e', '#178a5a'] },
-  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', color: '#3a35b8', g: ['#4f46e5', '#14b8d6', '#a855f7'] },
-  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', color: '#a8401c', g: ['#ea6a1c', '#f0457a', '#7a2c8f'] }
+  { id: 'short-news', slug: 'short-news', name: 'خبر کوتاه', motif: 'pulse', color: '#1f45b8', g: ['#2b55d9', '#2cc7bd', '#1d3f8f'] },
+  { id: 'opinion', slug: 'opinion', name: 'یادداشت', motif: 'quote', color: '#a8401c', g: ['#c65a24', '#f2a541', '#8e2a3a'] }
 ];
 export const CATEGORY_BY_ID = new Map(CATEGORIES.map(c => [c.id, c]));
 export const CATEGORY_BY_SLUG = new Map(CATEGORIES.map(c => [c.slug, c]));
@@ -22,10 +22,10 @@ const LEGACY_SLUGS = { 'city-village': 'social', kerman: 'social', tourism: 'cul
 
 export const REGIONS = [
   { id: 'sarduiyeh', slug: 'sardouiyeh', name: 'ساردوئیه', g: ['#0e9f9a', '#38d6c4', '#2a5fe0'] },
-  { id: 'jiroft', slug: 'jiroft', name: 'جیرفت', g: ['#1f6fe0', '#7a5cf0', '#2fc6e0'] },
-  { id: 'anbarabad', slug: 'anbarabad', name: 'عنبرآباد', g: ['#ee8a2a', '#e65a82', '#6d3ae6'] },
-  { id: 'kahnuj', slug: 'kahnuj', name: 'کهنوج', g: ['#d0458a', '#6d3ae6', '#f0a03a'] },
-  { id: 'south-kerman', slug: 'south-kerman', name: 'جنوب کرمان', g: ['#14a868', '#1f8fe0', '#7a5cf0'] }
+  { id: 'jiroft', slug: 'jiroft', name: 'جیرفت', g: ['#1f6fe0', '#f2a541', '#0f8a9a'] },
+  { id: 'anbarabad', slug: 'anbarabad', name: 'عنبرآباد', g: ['#d9772a', '#e0566b', '#1d3f8f'] },
+  { id: 'kahnuj', slug: 'kahnuj', name: 'کهنوج', g: ['#c8283f', '#f0a03a', '#1d3f8f'] },
+  { id: 'south-kerman', slug: 'south-kerman', name: 'جنوب کرمان', g: ['#14a868', '#2cc7bd', '#1f6fe0'] }
 ];
 export const REGION_BY_SLUG = new Map(REGIONS.map(r => [r.slug, r]));
 export const REGION_BY_ID = new Map(REGIONS.map(r => [r.id, r]));

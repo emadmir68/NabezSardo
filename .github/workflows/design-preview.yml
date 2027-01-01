@@ -1,0 +1,76 @@
+name: Taste redesign — isolated preview
+
+# Deploys branch design/taste-redesign ("Vision Glass · Kerman Light", docs/DESIGN.md) as its own read-only Worker on
+# workers.dev, beside the Vision and Daily previews (same preview-worker.mjs pattern). It reads only the public production
+# news API and never touches the production Worker, routes, D1, queues, cron, AI, Arvan storage or any messaging channel.
+# While the production API is unavailable (for example the D1 daily read quota), pages may render without stories;
+# the smoke test then checks the shell, the stylesheets and the fonts only.
+on:
+  push:
+    branches: [design/taste-redesign]
+    paths-ignore:
+      - 'cloudflare/headline-cleanup/**'
+      - '.github/workflows/headline-cleanup-d1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nabzesardo-design-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER_NAME: nabzesardo-design-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests
+        run: npm test
+      - name: Resolve workers.dev hostname
+        run: |
+          set -euo pipefail
+          SUB=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          test -n "$SUB"
+          echo "PREVIEW_URL=https://$WORKER_NAME.$SUB.workers.dev" >> "$GITHUB_ENV"
+      - name: Write isolated Wrangler config
+        run: |
+          cat > wrangler.design-preview.jsonc <<EOF
+          {
+            "name": "$WORKER_NAME",
+            "main": "src/luxe/preview-worker.mjs",
+            "compatibility_date": "2026-09-21",
+            "workers_dev": true,
+            "preview_urls": false,
+            "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+            "vars": { "LUXE_ASSET_VERSION": "${GITHUB_SHA}", "PREVIEW_NAME": "$WORKER_NAME" }
+          }
+          EOF
+          cat wrangler.design-preview.jsonc
+      - name: Deploy preview Worker
+        run: npx wrangler deploy --config wrangler.design-preview.jsonc
+      - name: Smoke test preview
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 4; done
+          curl -fsS "$PREVIEW_URL/health" | grep -q '"readOnly":true'
+          for f in nabz.css taste.css nabz.js fonts/vazirmatn-var.woff2; do
+            curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/$f?v=$GITHUB_SHA" >/dev/null
+          done
+          curl -fsS "$PREVIEW_URL/assets/luxe/taste.css" | grep -q 'Kerman Light'
+          for p in / /all-news /about /contact; do
+            code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 3 --retry-delay 3 "$PREVIEW_URL$p" || true)
+            echo "$p -> $code"
+            if [ "$code" = 200 ]; then grep -q 'taste.css' /tmp/page.html && grep -q 'noindex' /tmp/page.html; else echo "::warning::$p answered $code (production news API unavailable?)"; fi
+          done
+          echo "### Taste redesign preview: $PREVIEW_URL" >> "$GITHUB_STEP_SUMMARY"

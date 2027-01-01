@@ -220,6 +220,7 @@ function page(ctx, { title, description = '', canonical = '/', active = '', body
 <link rel="alternate" type="application/rss+xml" title="نبض ساردو" href="/feed.xml">
 ${FONTS.map(f => `<link rel="preload" href="${assetUrl(ctx, 'fonts/' + f)}" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="${assetUrl(ctx, 'nabz.css')}">
+<link rel="stylesheet" href="${assetUrl(ctx, 'taste.css')}">
 ${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body class="nz ${bodyClass}">
@@ -469,8 +470,8 @@ ${gallery.length ? `<div class="nz-gallery">${gallery.map(s => `<a href="${esc(s
 /* ---------- static pages ---------- */
 function simplePage(ctx, kind) {
   const pages = {
-    about: { title: 'درباره نبض ساردو', eyebrow: 'ما کیستیم', g: ['#0e9f9a', '#3d5ce0', '#9a63f2'], html: '<p class="nz-lede">نبض ساردو رسانه‌ای مستقل و محلی است که رویدادهای ساردوئیه، جیرفت، عنبرآباد، کهنوج و سراسر جنوب استان کرمان را دقیق، سریع و منصفانه روایت می‌کند.</p><p>تمرکز ما بر خبرهای محلی، مطالبات مردم، کشاورزی، آب‌وهوا، حوادث و فرهنگ منطقه است. هر خبر پیش از انتشار راستی‌آزمایی می‌شود و درخواست اصلاح از طریق صفحه تماس پیگیری می‌شود.</p><div class="nz-facts"><div><b>محلی</b><span>از دل ساردوئیه و جنوب کرمان</span></div><div><b>راستی‌آزمایی‌شده</b><span>هر خبر پیش از انتشار بررسی می‌شود</span></div><div><b>مردمی</b><span>گزارش‌های شما، با نام یا بی‌نام</span></div></div><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/send-news">ارسال خبر مردمی</a><a class="nz-btn nz-btn--ghost" href="/contact">تماس با تحریریه</a></p>' },
-    'editorial-policy': { title: 'سیاست تحریریه', eyebrow: 'اصول حرفه‌ای', g: ['#3d5ce0', '#6d3ae6', '#22b4d0'], html: '<p class="nz-lede">نبض ساردو خبر را از منابع رسمی، خبرنگاران محلی و گزارش‌های مردمی دریافت می‌کند و پیش از انتشار، صحت آن را بررسی می‌کند.</p><ul><li>آگهی ترحیم، پیام‌های شخصی و محتوای تبلیغاتی به‌عنوان خبر منتشر نمی‌شود.</li><li>تصویرسازی‌های نمادین با برچسب «تصویرسازی» از عکس واقعی متمایز می‌شوند.</li><li>هر خطای گزارش‌شده بررسی و در صورت تأیید اصلاح می‌شود.</li><li>حریم خصوصی افراد، به‌ویژه کودکان و قربانیان حوادث، رعایت می‌شود.</li></ul>' }
+    about: { title: 'درباره نبض ساردو', eyebrow: 'ما کیستیم', g: ['#0e9f9a', '#2b55d9', '#f2a541'], html: '<p class="nz-lede">نبض ساردو رسانه‌ای مستقل و محلی است که رویدادهای ساردوئیه، جیرفت، عنبرآباد، کهنوج و سراسر جنوب استان کرمان را دقیق، سریع و منصفانه روایت می‌کند.</p><p>تمرکز ما بر خبرهای محلی، مطالبات مردم، کشاورزی، آب‌وهوا، حوادث و فرهنگ منطقه است. هر خبر پیش از انتشار راستی‌آزمایی می‌شود و درخواست اصلاح از طریق صفحه تماس پیگیری می‌شود.</p><div class="nz-facts"><div><b>محلی</b><span>از دل ساردوئیه و جنوب کرمان</span></div><div><b>راستی‌آزمایی‌شده</b><span>هر خبر پیش از انتشار بررسی می‌شود</span></div><div><b>مردمی</b><span>گزارش‌های شما، با نام یا بی‌نام</span></div></div><p class="nz-actions"><a class="nz-btn nz-btn--glow" href="/send-news">ارسال خبر مردمی</a><a class="nz-btn nz-btn--ghost" href="/contact">تماس با تحریریه</a></p>' },
+    'editorial-policy': { title: 'سیاست تحریریه', eyebrow: 'اصول حرفه‌ای', g: ['#2b55d9', '#1d3f8f', '#2cc7bd'], html: '<p class="nz-lede">نبض ساردو خبر را از منابع رسمی، خبرنگاران محلی و گزارش‌های مردمی دریافت می‌کند و پیش از انتشار، صحت آن را بررسی می‌کند.</p><ul><li>آگهی ترحیم، پیام‌های شخصی و محتوای تبلیغاتی به‌عنوان خبر منتشر نمی‌شود.</li><li>تصویرسازی‌های نمادین با برچسب «تصویرسازی» از عکس واقعی متمایز می‌شوند.</li><li>هر خطای گزارش‌شده بررسی و در صورت تأیید اصلاح می‌شود.</li><li>حریم خصوصی افراد، به‌ویژه کودکان و قربانیان حوادث، رعایت می‌شود.</li></ul>' }
   };
   const p = pages[kind];
   const body = `${pageHead({ title: p.title, eyebrow: p.eyebrow, g: p.g, crumbs: [['', p.title]] })}<div class="nz-wrap nz-static"><div class="nz-glass nz-glass--read nz-prose">${p.html}</div></div>`;
@@ -534,7 +535,7 @@ ${formField('nz-c-message', 'متن پیام <i aria-hidden="true">*</i>', `<tex
 </div>
 <div class="nz-form__foot"><button class="nz-btn nz-btn--glow nz-form__submit" type="submit" data-busy="در حال ارسال...">${ICON.send}<span>ارسال پیام به تحریریه</span></button><p class="nz-form__fine">پیام شما مستقیماً در سامانه تحریریه ثبت می‌شود.</p></div>
 </form>`;
-  const body = `${pageHead({ title: 'تماس با پایگاه خبری نبض ساردو', eyebrow: 'ارتباط مستقیم با تحریریه', intro: 'پیشنهادها، اصلاحیه‌های خبری، درخواست همکاری تحریریه و ارتباط با سردبیری را از طریق فرم زیر یا نشانی‌های رسمی ارسال کنید.', g: ['#22b4d0', '#3d5ce0', '#c447a0'], crumbs: [['', 'تماس با تحریریه']] })}
+  const body = `${pageHead({ title: 'تماس با پایگاه خبری نبض ساردو', eyebrow: 'ارتباط مستقیم با تحریریه', intro: 'پیشنهادها، اصلاحیه‌های خبری، درخواست همکاری تحریریه و ارتباط با سردبیری را از طریق فرم زیر یا نشانی‌های رسمی ارسال کنید.', g: ['#22b4d0', '#2b55d9', '#e0566b'], crumbs: [['', 'تماس با تحریریه']] })}
 <div class="nz-wrap nz-formpage">${channels}<section class="nz-glass nz-glass--read nz-formcard" aria-label="فرم تماس">${success}${form}</section></div>`;
   return page(ctx, { title: 'تماس با تحریریه', description: 'راه ارتباط رسمی با تحریریه نبض ساردو برای ارسال توضیح، اعلام خطا، درخواست اصلاح یا پیگیری موضوعات خبری.', canonical: '/contact', body, bodyClass: 'nz-form-page', ticker: false, scripts: `<script src="${assetUrl(ctx, 'forms.js')}" defer></script>` });
 }
@@ -568,7 +569,7 @@ ${formField('citizen-contact', 'شماره تماس یا ایمیل (اختیا�
 </div>
 <div class="nz-form__foot"><button class="nz-btn nz-btn--glow nz-form__submit" type="submit" data-busy="در حال ارسال...">${ICON.send}<span>ثبت و ارسال به تحریریه</span></button><p class="nz-form__fine">اطلاعات تماس فقط برای بررسی خبر و ارتباط تحریریه استفاده می‌شود.</p></div>
 </form>`;
-  const body = `${pageHead({ title: 'ارسال گزارش، تصویر یا مطالبه مردمی', eyebrow: 'میز شهروندخبرنگار نبض ساردو', intro: 'نبض ساردو صدای مستقل ساردوئیه، جیرفت، عنبرآباد، کهنوج و روستاهای جنوب کرمان است. هر گزارش ثبت‌شده مستقیماً وارد صف بررسی تحریریه می‌شود.', g: ['#ee8a2a', '#e65a82', '#6d3ae6'], crumbs: [['', 'ارسال خبر مردمی']] })}
+  const body = `${pageHead({ title: 'ارسال گزارش، تصویر یا مطالبه مردمی', eyebrow: 'میز شهروندخبرنگار نبض ساردو', intro: 'نبض ساردو صدای مستقل ساردوئیه، جیرفت، عنبرآباد، کهنوج و روستاهای جنوب کرمان است. هر گزارش ثبت‌شده مستقیماً وارد صف بررسی تحریریه می‌شود.', g: ['#d9772a', '#f2a541', '#c8283f'], crumbs: [['', 'ارسال خبر مردمی']] })}
 <div class="nz-wrap nz-formpage">${guide}<section class="nz-glass nz-glass--read nz-formcard" aria-label="فرم ارسال خبر مردمی">${success}${form}</section></div>`;
   return page(ctx, { title: 'ارسال خبر مردمی', description: 'گزارش، عکس یا مطالبه مردمی خود را برای تحریریه نبض ساردو بفرستید.', canonical: '/send-news', active: '', body, bodyClass: 'nz-form-page', ticker: false, robots: 'noindex,follow', scripts: `<script src="${assetUrl(ctx, 'forms.js')}" defer></script>` });
 }
@@ -588,7 +589,7 @@ function followUpPage(ctx) {
     return `<article class="nz-glass nz-follow" data-tilt style="--c:${color}"><header><span class="nz-follow__st"><i aria-hidden="true"></i>${esc(label)}</span>${d ? timeTag(d, ctx.now) : ''}</header><h2>${esc(T(String(x.title || 'پرونده پیگیری')))}</h2>${x.promise ? `<p>${esc(T(String(x.promise)))}</p>` : ''}${meta.length ? `<p class="nz-follow__meta">${meta.map(esc).join(' · ')}</p>` : ''}${x.note ? `<p class="nz-follow__note"><b>آخرین وضعیت:</b> ${esc(T(String(x.note)))}</p>` : ''}${src ? `<a class="nz-more" href="${esc(src)}" target="_blank" rel="noopener">${esc(String(x.sourceLabel || 'مشاهده منبع'))}${ARROW}</a>` : ''}</article>`;
   }).join('');
   const grid = cards ? `<div class="nz-follows">${cards}</div>` : '<div class="nz-empty nz-glass">هنوز پرونده عمومی برای پیگیری ثبت نشده است.</div>';
-  const body = `${pageHead({ title: 'پیگیری تا نتیجه', eyebrow: 'میز پیگیری مطالبات عمومی', intro: 'رصد مستمر وعده‌ها، پروژه‌های عمرانی و مطالبات مردم ساردوئیه، جیرفت و جنوب کرمان از زمان اعلام تا اجرای نهایی.', g: ['#14a868', '#1f8fe0', '#7a5cf0'], crumbs: [['', 'پیگیری تا نتیجه']], extra: list.length ? `<div class="nz-phead__count"><span class="nz-chip-glass">${faDigits(list.length)} پرونده</span></div>` : '' })}<div class="nz-wrap nz-listing">${grid}</div>`;
+  const body = `${pageHead({ title: 'پیگیری تا نتیجه', eyebrow: 'میز پیگیری مطالبات عمومی', intro: 'رصد مستمر وعده‌ها، پروژه‌های عمرانی و مطالبات مردم ساردوئیه، جیرفت و جنوب کرمان از زمان اعلام تا اجرای نهایی.', g: ['#14a868', '#1f8fe0', '#0f8a9a'], crumbs: [['', 'پیگیری تا نتیجه']], extra: list.length ? `<div class="nz-phead__count"><span class="nz-chip-glass">${faDigits(list.length)} پرونده</span></div>` : '' })}<div class="nz-wrap nz-listing">${grid}</div>`;
   return page(ctx, { title: 'پیگیری تا نتیجه', description: 'پرونده‌های عمومی که نبض ساردو وضعیت آن‌ها را از زمان اعلام تا نتیجه دنبال می‌کند.', canonical: '/follow-up', body, ticker: false });
 }
 
@@ -597,12 +598,12 @@ function hubTile({ href, name, count, items, style, ctx }) {
 }
 function regionsHub(ctx) {
   const tiles = REGIONS.map(r => { const items = ctx.latest.filter(a => a.region === r.id); return hubTile({ href: '/local/' + r.slug, name: r.name, count: items.length, items, style: gvars(r.g), ctx }); }).join('');
-  const body = `${pageHead({ title: 'شهرهای جنوب کرمان', eyebrow: 'خبرهای محلی', intro: 'خبرهای هر شهر، جدا و مرتب؛ از ساردوئیه و جیرفت تا عنبرآباد، کهنوج و سراسر جنوب استان.', g: ['#1f6fe0', '#7a5cf0', '#2fc6e0'], crumbs: [['', 'مناطق']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
+  const body = `${pageHead({ title: 'شهرهای جنوب کرمان', eyebrow: 'خبرهای محلی', intro: 'خبرهای هر شهر، جدا و مرتب؛ از ساردوئیه و جیرفت تا عنبرآباد، کهنوج و سراسر جنوب استان.', g: ['#1f6fe0', '#f2a541', '#2fc6e0'], crumbs: [['', 'مناطق']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
   return page(ctx, { title: 'مناطق', description: 'خبرهای محلی ساردوئیه، جیرفت، عنبرآباد، کهنوج و جنوب کرمان.', canonical: '/regions', body, ticker: false });
 }
 function desksHub(ctx) {
   const tiles = CATEGORIES.map(c => { const items = ctx.latest.filter(a => a.category === c.id); return hubTile({ href: '/category/' + c.slug, name: c.name, count: items.length, items, style: deskVars(c), ctx }); }).join('');
-  const body = `${pageHead({ title: 'سرویس‌های خبری', eyebrow: 'میزهای تحریریه', intro: 'همه سرویس‌های نبض ساردو در یک نگاه؛ تازه‌ترین خبرهای هر میز.', g: ['#3d5ce0', '#9a63f2', '#22b4d0'], crumbs: [['', 'سرویس‌ها']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
+  const body = `${pageHead({ title: 'سرویس‌های خبری', eyebrow: 'میزهای تحریریه', intro: 'همه سرویس‌های نبض ساردو در یک نگاه؛ تازه‌ترین خبرهای هر میز.', g: ['#2b55d9', '#f2a541', '#0f8a9a'], crumbs: [['', 'سرویس‌ها']] })}<div class="nz-wrap nz-listing"><div class="nz-regions nz-regions--hub">${tiles}</div></div>`;
   return page(ctx, { title: 'سرویس‌های خبری', description: 'سرویس‌های خبری نبض ساردو: ساردوئیه، حوادث، آب‌وهوا، اجتماعی، سیاسی، فرهنگی، کشاورزی، ورزش و خبر کوتاه.', canonical: '/categories', body, ticker: false });
 }
 

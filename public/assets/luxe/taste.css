@@ -1,0 +1,184 @@
+/* Nabz Sardo — "Vision Glass · Kerman Light" (design/taste-redesign)
+   A refinement layer loaded after nabz.css. It keeps Vision Glass (living colour field + glass chrome) and removes the
+   generic-AI tells flagged by Impeccable's detector and the Taste Skill rules:
+   gradient text, zero-offset colour glows, a one-sided stripe on the glass lenses, bounce easing, tracked Persian,
+   a violet/cyan "AI palette", and scattered hover effects. Colour now comes from the region's own material and light:
+   Kerman lapis and turquoise tilework (لاجورد، فیروزه), Jiroft saffron dusk (زعفرانی) and pomegranate (انار).
+   The system is written down in docs/DESIGN.md. Pure CSS: no JavaScript, no server work.
+   Font sizes use calc(Npx * var(--fs,1)) so the low-vision text-size setting (PR #99) keeps working. */
+
+:root{
+  --lapis:#1d3f8f;--lapis-hi:#2b55d9;--lapis-ink:#1a3384;
+  --firuzeh:#0f9a9a;--firuzeh-hi:#2cc7bd;
+  --saffron:#f2a541;--saffron-ink:#8a4a00;
+  --anar:#c8283f;--anar-deep:#9c1533;
+  --ink:#0c1733;--ink-2:#273352;--ink-3:#48536e;
+  --paper:rgba(255,255,255,.86);
+  /* one elevation language: offset, soft, neutral (no coloured halos) */
+  --sh-1:0 1px 2px rgba(6,12,32,.08),0 6px 14px -8px rgba(6,12,32,.28);
+  --sh-2:0 2px 4px rgba(6,12,32,.06),0 14px 30px -14px rgba(6,12,32,.34),0 38px 70px -34px rgba(6,12,32,.42);
+  --sh-3:0 4px 8px rgba(6,12,32,.08),0 22px 44px -16px rgba(6,12,32,.4),0 60px 110px -44px rgba(6,12,32,.5);
+  --brand-grad:linear-gradient(135deg,#d6394c,#a3173a);
+  --royal-grad:linear-gradient(135deg,#2b55d9,#1d3f8f);
+  --dusk-grad:linear-gradient(120deg,#b5500c,#c8283f 60%,#9c1533);
+  --ease:cubic-bezier(.16,1,.3,1);      /* ease-out-expo */
+  --spring:cubic-bezier(.16,1,.3,1);    /* was a bounce; everything now decelerates */
+  --t-quick:.22s;--t-base:.45s;
+  /* type scale (Vazirmatn variable), ratio ≈1.2; Persian is never letter-spaced */
+  --t-12:calc(12.5px*var(--fs,1));--t-14:calc(14px*var(--fs,1));--t-15:calc(15px*var(--fs,1));--t-16:calc(16px*var(--fs,1));
+  --t-18:calc(18px*var(--fs,1));--t-20:calc(20px*var(--fs,1));--t-24:calc(24px*var(--fs,1));--t-30:calc(30px*var(--fs,1))
+}
+
+/* ---------- browser surfaces ---------- */
+::selection{background:#ffd98a;color:#1a1300}
+html{scrollbar-color:#8fa4dc transparent;accent-color:var(--lapis-hi)}
+input,textarea{caret-color:var(--lapis-hi)}
+body{font-variant-numeric:normal}
+time,.nz-mast__clock,.nz-timeline__t,.nz-briefs__list time,.nz-pg{font-variant-numeric:tabular-nums}
+
+/* ---------- 1 · the living scene, recoloured from Kerman's palette ---------- */
+body{background-color:#1d3f8f;background-image:
+  radial-gradient(520px 520px at 88% 380px,rgba(15,154,154,.55),transparent 70%),
+  radial-gradient(620px 620px at 8% 900px,rgba(43,85,217,.62),transparent 70%),
+  radial-gradient(520px 520px at 70% 1500px,rgba(224,86,96,.36),transparent 70%),
+  radial-gradient(560px 560px at 22% 2050px,rgba(242,165,65,.42),transparent 70%),
+  linear-gradient(90deg,rgba(22,44,130,.3),rgba(15,110,150,.18))}
+.nz-scene{background:radial-gradient(110% 80% at 85% -10%,rgba(43,111,208,.7) 0%,transparent 55%),linear-gradient(165deg,rgba(20,56,121,.55) 0%,rgba(24,74,150,.25) 40%,rgba(30,70,160,.3) 70%,rgba(26,60,140,.5) 100%)}
+.nz-scene__blob--a{background:radial-gradient(closest-side,rgba(20,168,160,.78),rgba(20,168,160,0))}
+.nz-scene__blob--b{background:radial-gradient(closest-side,rgba(48,88,222,.8),rgba(48,88,222,0))}
+.nz-scene__blob--c{background:radial-gradient(closest-side,rgba(244,170,70,.78),rgba(244,170,70,0))}
+.nz-scene__blob--d{background:radial-gradient(closest-side,rgba(226,86,100,.55),rgba(226,86,100,0))}
+
+/* ---------- 2 · primitives ---------- */
+.nz-live{background:#ff5a6e}
+.nz-dot{background:var(--g1,var(--lapis-hi));box-shadow:0 0 0 3px rgba(255,255,255,.7)}
+.nz-chip-glass{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px -10px rgba(6,12,32,.5)}
+
+.nz-btn{transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease),background-color var(--t-quick)}
+.nz-btn:hover{transform:translateY(-1px)}
+.nz-btn:active{transform:translateY(0)}
+.nz-btn--glow{background:var(--brand-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px -10px rgba(6,12,32,.6)}
+.nz-btn--glow:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 24px -12px rgba(6,12,32,.7)}
+.nz-btn--ink{background:var(--royal-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px -10px rgba(6,12,32,.6)}
+.nz-btn--light{color:var(--lapis-ink);box-shadow:0 8px 22px -12px rgba(6,12,32,.6)}
+.nz-btn[disabled],.nz-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed;transform:none}
+
+/* ---------- 3 · masthead ---------- */
+.nz-search input:focus{width:230px;background:rgba(255,255,255,.28)}   /* focus no longer resizes the field and shoves its neighbours */
+.nz-mast__clock [data-clock]{letter-spacing:0}
+.nz-wordmark{letter-spacing:0}
+
+.nz-wordmark .nz-mark{filter:drop-shadow(0 8px 16px rgba(6,12,32,.38))}
+/* solid white wordmark; depth from two offset shadows instead of a gradient fill and a halo */
+.nz-wordmark__text{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#fff;filter:none;text-shadow:0 2px 0 rgba(10,28,90,.28),0 10px 28px rgba(6,12,32,.32)}
+.nz-mast__motto{font-size:var(--t-16);font-weight:600;text-shadow:0 1px 2px rgba(6,12,32,.45)}
+.nz-beat__glow{opacity:.22}
+
+/* ticker: a pomegranate «تازه‌ها» tab on a pearl rail */
+.nz-ticker__label{background:var(--brand-grad)}
+.nz-ticker__track li::after{background:var(--saffron);opacity:.9;width:5px;height:5px}
+.nz-ticker__track a{font-size:var(--t-15)}
+.nz-ticker__track a:hover{color:var(--lapis-hi)}
+
+/* navigation */
+.nz-nav__track a{font-size:var(--t-15);transition:background-color var(--t-quick),color var(--t-quick)}
+.nz-nav__track a:hover{background:rgba(43,85,217,.08);color:var(--lapis-ink)}
+.nz-nav__track a[aria-current="page"]{background:var(--royal-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 14px -8px rgba(6,12,32,.55)}
+
+/* ---------- 4 · typography atoms ---------- */
+.nz-shead h2{font-size:clamp(calc(24px*var(--fs,1)),2.2vw,calc(30px*var(--fs,1)));font-weight:800;text-shadow:0 1px 2px rgba(6,12,32,.4)}
+.nz-shead p{text-shadow:0 1px 2px rgba(6,12,32,.45)}
+.nz-more{transition:background-color var(--t-quick),transform var(--t-base) var(--ease)}
+.nz-more:hover{transform:translateX(-2px)}
+.nz-kicker b{color:var(--c)}
+.nz-kicker b::before{background:var(--g1);box-shadow:none;width:7px;height:7px}
+.nz-flag{background:var(--anar)}
+
+/* ---------- 5 · designed covers ---------- */
+/* the lens keeps its top highlight but loses the one-sided inner stripe; shadow is offset and neutral */
+.nz-cover__lens{border-color:rgba(255,255,255,.55);box-shadow:0 30px 54px -28px rgba(6,12,32,.42)}
+.nz-cover__desk{letter-spacing:0}
+.nz-cover__word{letter-spacing:0;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:rgba(255,255,255,.94);text-shadow:0 2px 0 rgba(6,12,32,.14),0 10px 26px rgba(6,12,32,.28)}
+
+/* ---------- 6 · home ---------- */
+.nz-lead__glass{background:linear-gradient(rgba(255,255,255,.86),rgba(255,255,255,.86)) padding-box,var(--edge) border-box;box-shadow:var(--hl),0 26px 50px -24px rgba(6,12,32,.6);transition:transform var(--t-base) var(--ease)}
+.nz-lead__link:hover .nz-lead__glass{transform:translateY(-4px)}
+.nz-lead__title{letter-spacing:0;font-weight:800;line-height:1.55}
+.nz-lead__go{color:var(--lapis-hi)}
+.nz-mini-head h2{font-weight:800}
+.nz-mini-head a{color:var(--lapis-hi)}
+.nz-timeline a:hover .nz-timeline__h{color:var(--lapis-ink)}
+.nz-chip{transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease)}
+.nz-chip:hover{transform:translateY(-2px)}
+
+/* ---------- 7 · cards: porcelain glass with a whisper of the desk's colour ---------- */
+.nz-card{--glass:color-mix(in srgb,var(--g1,#2b55d9) 5%,rgba(255,255,255,.88));transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease)}
+.nz-card{box-shadow:var(--hl),0 1px 2px rgba(6,12,32,.08),0 14px 26px -16px rgba(6,12,32,.38)}
+.nz-card:hover{--lift:-4px;box-shadow:var(--hl),0 2px 4px rgba(6,12,32,.08),0 20px 34px -18px rgba(6,12,32,.45)}
+.nz-card::after{background:radial-gradient(380px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.3),transparent 45%)}
+.nz-card::before{display:none}            /* the diagonal shine sweep was a second, competing motion */
+.nz-card:hover .nz-fig img{transform:scale(1.03)}
+.nz-card__title{font-size:calc(17.5px*var(--fs,1));font-weight:750;line-height:1.75}
+.nz-card__title,.nz-row__title,.nz-timeline__h,.nz-art__title,.nz-phead h1,.nz-lead__title,.nz-ranked__text b{text-wrap:balance}
+.nz-lead__deck,.nz-art__deck,.nz-card__deck{max-width:68ch}
+.nz-card__link:hover .nz-card__title{color:var(--lapis-ink)}
+.nz-card--feature .nz-card__title{font-weight:800}
+/* a story inside a desk panel is content of that panel, not a second card on top of it */
+.nz-card--inset{background:transparent;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.nz-card--inset .nz-card__link{padding:0}
+.nz-card--inset .nz-card__text{padding:14px 4px 6px}
+.nz-card--inset:hover{--lift:0px;box-shadow:none}
+
+/* most read: light Persian numerals instead of gradient numbers */
+.nz-ranked__n{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--lapis-hi);filter:none;font-weight:250;font-size:calc(58px*var(--fs,1));font-variant-numeric:tabular-nums}
+.nz-ranked a{transition:background-color var(--t-quick),transform var(--t-base) var(--ease)}
+.nz-ranked a:hover{transform:translateY(-2px)}
+.nz-row a:hover .nz-row__title,.nz-region li a:hover,.nz-briefs__list a:hover span,.nz-footer nav a:hover,.nz-crumbs a:hover{color:var(--lapis-ink)}
+.nz-region{transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease)}
+.nz-region__name b{text-shadow:0 2px 0 rgba(6,12,32,.14),0 8px 20px rgba(6,12,32,.25)}
+.nz-briefs__list time{color:var(--lapis-ink)}
+.nz-cta{background:radial-gradient(55% 120% at 12% 0%,rgba(44,199,189,.75) 0%,transparent 60%),radial-gradient(50% 110% at 4% 100%,rgba(242,165,65,.85) 0%,transparent 62%),linear-gradient(120deg,#2b55d9,#1d3f8f);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),var(--sh-3)}
+.nz-cta h2,.nz-cta p{text-shadow:0 1px 2px rgba(6,12,32,.35)}
+.nz-cta__eyebrow{background:rgba(255,255,255,.16)}
+
+/* footer wordmark: solid lapis, no gradient fill */
+.nz-wordmark--sm .nz-wordmark__text{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--lapis-ink);text-shadow:none}
+
+/* ---------- 8 · listing ---------- */
+.nz-phead h1{font-weight:800}
+.nz-phead__eyebrow{font-size:var(--t-14);font-weight:700}
+.nz-pg .nz-pg__cur{background:var(--royal-grad)}
+.nz-pg a{transition:background-color var(--t-quick)}
+
+/* ---------- 9 · article ---------- */
+.nz-progress i{background:linear-gradient(270deg,var(--firuzeh-hi),var(--saffron) 60%,var(--anar));box-shadow:none}
+.nz-art__title{font-weight:800;line-height:1.6}
+.nz-art__deck{font-size:clamp(calc(17px*var(--fs,1)),1.5vw,calc(20px*var(--fs,1)))}
+.nz-share__btn{transition:transform var(--t-base) var(--ease),background-color var(--t-quick)}
+.nz-share__btn:hover{transform:translateY(-1px)}
+.nz-share__btn--studio{background:var(--dusk-grad);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 18px -10px rgba(6,12,32,.55)}
+.nz-share__btn--studio:hover{background:var(--dusk-grad);filter:saturate(1.08) brightness(1.04)}
+/* reading: 66ch measure, start-aligned (justified Persian opens rivers without kashida) */
+.nz-prose{max-width:66ch}
+.nz-prose p{text-align:start;line-height:2.15}
+.nz-prose a{color:var(--lapis-hi);text-decoration-thickness:1.5px;text-underline-offset:5px}
+.nz-prose a:hover{color:var(--lapis-ink)}
+.nz-art__note a{color:var(--lapis-hi)}
+.nz-art__hero figcaption{text-shadow:0 1px 2px rgba(6,12,32,.55)}
+
+/* ---------- 10 · static pages and errors ---------- */
+.nz-facts div{background:color-mix(in srgb,var(--firuzeh) 7%,#fff);border-color:color-mix(in srgb,var(--firuzeh) 22%,transparent)}
+.nz-facts b{color:var(--lapis-ink)}
+.nz-404__code{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--lapis-hi);filter:none;font-weight:250}
+
+/* ---------- forms ---------- */
+.nz-filters input:focus,.nz-filters select:focus{border-color:var(--lapis-hi);box-shadow:0 0 0 4px rgba(43,85,217,.16)}
+
+/* ---------- preferences ---------- */
+@media (max-width:760px){
+  .nz-prose p{line-height:2.1}
+  .nz-card:hover{--lift:0px}
+}
+@media (prefers-reduced-motion:reduce){
+  .nz-card,.nz-btn,.nz-chip,.nz-lead__glass,.nz-region,.nz-ranked a,.nz-share__btn{transition:none}
+}
