@@ -90,11 +90,12 @@
 .nzm-day__stage-note{color:#fff;font-weight:800;text-align:center;line-height:1.9}
 .nzm__daily-entry{margin-top:18px;padding:14px;border-radius:20px;background:linear-gradient(135deg,rgba(34,198,224,.12),rgba(124,78,240,.12));border:1px solid rgba(255,255,255,.95)}
 .nzm__daily-entry p{margin:0 0 10px;font-size:13px;line-height:1.8;color:#26324f;font-weight:700}
+.nzm__btn--wide{grid-column:1/-1}
 .nzm__btn--daily{width:100%;border-color:transparent;color:#fff;background:linear-gradient(120deg,#0e9f9a,#1f6fe0 55%,#6d3ae6)}
 @media (max-width:760px){
   .nzm--daily .nzm__body{grid-template-columns:1fr}
   .nzm--daily .nzm__stage{position:relative}
-  .nzm--daily .nzm__canvas,.nzm--daily .nzm__video,.nzm--daily .nzm__img--story{max-height:44dvh}
+  .nzm--daily .nzm__canvas,.nzm--daily .nzm__video,.nzm--daily .nzm__img--story{height:min(48dvh,600px);width:auto;max-width:100%;max-height:none;aspect-ratio:9/16}
   .nzm-day__list{max-height:none;overflow:visible}
   .nzm-day__row{grid-template-columns:auto minmax(0,1fr) auto;padding:8px 6px}
   .nzm-day__pos{display:none}

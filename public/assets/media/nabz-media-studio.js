@@ -352,7 +352,7 @@
     const dayChips = h('div', { class: 'nzm__chips', role: 'radiogroup', 'aria-label': 'روز' });
     const older = days.filter(d => d.rel === '');
     const daySelect = h('select', { class: 'nzm__select', 'aria-label': 'روزهای اخیر', onchange: e => { if (e.currentTarget.value) pickDay(e.currentTarget.value); } },
-      h('option', { value: '' }, 'روزهای اخیر…'), older.map(d => h('option', { value: d.key }, d.date + ' • ' + fa(d.count) + ' خبر')));
+      h('option', { value: '' }, 'روزهای اخیر…'), older.map(d => h('option', { value: d.key }, d.date + '، ' + fa(d.count) + ' خبر')));
     days.filter(d => d.rel).forEach(d => dayChips.append(h('button', { type: 'button', role: 'radio', class: 'nzm__chip', 'data-day': d.key, 'aria-checked': 'false', onclick: () => pickDay(d.key) }, d.chip + ' (' + fa(d.count) + ')')));
     if (older.length) dayChips.append(daySelect);
     const countLine = h('p', { class: 'nzm__label nzm-day__count' });
@@ -365,7 +365,7 @@
     const info = h('p', { class: 'nzm__label nzm-day__info' });
     const warn = h('p', { class: 'nzm-day__warn', role: 'note', hidden: true });
     const make = btn('ساخت ریلز خبرهای روز', 'nzm__btn--main', () => build(), { disabled: true });
-    const coverB = btn('کاور و استوری مرور', '', () => makeStill(), { disabled: true });
+    const coverB = btn('کاور و استوری مرور', 'nzm__btn--wide', () => makeStill(), { disabled: true });
     const cancel = btn('لغو', '', () => { if (st.abort) st.abort.abort(); }, { hidden: true });
     const bar = h('progress', { max: 100, value: 0, class: 'nzm__progress', hidden: true, 'aria-label': 'پیشرفت ساخت ویدئو' });
     const result = h('div', { class: 'nzm__actions', hidden: true });
@@ -395,7 +395,7 @@
     }
     function paintList() {
       const chosen = M.selChosen(sel);
-      countLine.textContent = fa(stories.length) + ' خبر • ' + fa(chosen.length) + ' انتخاب‌شده';
+      countLine.textContent = fa(stories.length) + ' خبر، ' + fa(chosen.length) + ' انتخاب‌شده';
       allB.disabled = chosen.length === stories.length; noneB.disabled = chosen.length === 0;
       if (!stories.length) {
         const d = days.find(x => x.key === day);
@@ -447,7 +447,7 @@
       const token = ++st.token; stopAnim(); result.hidden = true; st.made = null;
       const chosen = M.selChosen(sel).map(id => byId.get(id));
       const total = M.roundupDuration(chosen.length, per), limit = M.roundupLimit(per);
-      info.textContent = chosen.length ? 'مدت ریلز: ' + fa(Math.round(total)) + ' ثانیه • ' + fa(chosen.length) + ' خبر × ' + fa(per) + ' ثانیه' : 'دست‌کم یک خبر را انتخاب کن.';
+      info.textContent = chosen.length ? 'مدت ریلز: ' + fa(Math.round(total)) + ' ثانیه (' + fa(chosen.length) + ' خبر، هر کدام ' + fa(per) + ' ثانیه)' : 'دست‌کم یک خبر را انتخاب کن.';
       warn.hidden = true;
       if (chosen.length > limit) { warn.hidden = false; warn.className = 'nzm-day__warn is-block'; warn.textContent = 'اینستاگرام ریلز بلندتر از ۹۰ ثانیه را نمی‌پذیرد: با ' + fa(per) + ' ثانیه برای هر خبر حداکثر ' + fa(limit) + ' خبر جا می‌شود. چند خبر را بردار یا ثانیه کمتری انتخاب کن.'; }
       else if (total > M.ROUNDUP.warn) { warn.hidden = false; warn.className = 'nzm-day__warn'; warn.textContent = 'ریلز بیش از ۶۰ ثانیه است؛ ریلزهای کوتاه‌تر معمولاً بیشتر دیده می‌شوند. (حداکثر اینستاگرام ۹۰ ثانیه)'; }
@@ -463,7 +463,7 @@
       const ctx = cv.getContext('2d', { alpha: false });
       plan = M.planRoundup(subject, M.measurer(ctx), { per, summary });
       const photos = items.filter(x => x.art && x.art.kind === 'photo').length;
-      status.textContent = support ? 'پیش‌نمایش زنده • ' + fa(photos) + ' عکس واقعی، ' + fa(items.length - photos) + ' جلد طراحی‌شده' : 'این مرورگر ساخت ویدئو را پشتیبانی نمی‌کند؛ پیش‌نمایش و کاور در دسترس است. Chrome یا Safari تازه را امتحان کن.';
+      status.textContent = support ? 'پیش‌نمایش زنده؛ ' + (photos ? fa(photos) + ' عکس واقعی' : 'بدون عکس واقعی') + (items.length - photos ? '، ' + fa(items.length - photos) + ' جلد طراحی‌شده' : '') : 'این مرورگر ساخت ویدئو را پشتیبانی نمی‌کند؛ پیش‌نمایش و کاور در دسترس است. Chrome یا Safari تازه را امتحان کن.';
       const t0 = performance.now();
       const frame = nowT => {
         if (token !== st.token || !dialog.open) return;
@@ -491,7 +491,7 @@
           btn('کپی کپشن', '', async () => { status.textContent = (await copyText(capText())) ? 'کپشن (فهرست تیترها و نشانی سایت) کپی شد.' : 'کپی انجام نشد.'; }),
           btn('پیش‌نمایش زنده', '', () => prepare()));
         result.hidden = false;
-        status.textContent = 'ریلز آماده است • ' + fa(Math.round(made.plan.duration)) + ' ثانیه • ' + fa(made.plan.scenes.length) + ' خبر • ' + (made.file.type.includes('mp4') ? 'MP4 (H.264)' : 'WebM') + (made.audio ? ' • با صدا' : audio ? ' • بی‌صدا (این مرورگر صدای AAC نمی‌سازد)' : ' • بی‌صدا') + ' • ' + fa((made.file.size / 1048576).toFixed(1)) + ' مگابایت';
+        status.textContent = 'ریلز آماده است: ' + fa(Math.round(made.plan.duration)) + ' ثانیه، ' + fa(made.plan.scenes.length) + ' خبر، ' + (made.file.type.includes('mp4') ? 'MP4 (H.264)' : 'WebM') + (made.audio ? '، با صدا' : audio ? '، بی‌صدا (این مرورگر صدای AAC نمی‌سازد)' : '، بی‌صدا') + '، ' + fa((made.file.size / 1048576).toFixed(1)) + ' مگابایت';
       } catch (e) {
         if (token !== st.token) return;
         status.textContent = e && e.name === 'AbortError' ? 'ساخت لغو شد.' : e && e.message === 'page-hidden' ? 'صفحه پنهان شد و ضبط متوقف شد؛ دوباره بساز و صفحه را باز نگه دار.' : 'ساخت ویدئو انجام نشد؛ دوباره امتحان کن.';

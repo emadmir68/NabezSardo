@@ -673,6 +673,10 @@ ol,ul{padding:0;list-style:none}
 @media (max-width:760px){
   .nz-daily-btn{height:36px;padding:0 12px 0 10px;font-size:13px}
   .nz-phead__count .nz-daily-btn{margin-inline-start:0}
+  /* home section head on phones: title on its own line, then the Reel button and «همه خبرها» on one row */
+  .nz-shead:has(.nz-daily-btn--head:not([hidden])) h2{flex-basis:100%}
+  .nz-daily-btn--head{margin-inline-start:0}
+  .nz-daily-btn--head:not([hidden])+.nz-more{margin-inline-start:auto}
 }
 html[data-a11y-motion] .nz-daily-btn,.nz-daily-btn:focus-visible{transform:none}
 @media (prefers-reduced-motion:reduce){.nz-daily-btn{transition:none}}

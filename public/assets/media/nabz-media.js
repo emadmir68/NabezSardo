@@ -894,7 +894,8 @@
     brandPill(c, R, S.top, 76);
     const info = dayInfo(input.day, input.now);
     c.font = font(28, 800);
-    const dayText = info.label.replace('خبرهای ', '') + (info.short ? ' • ' + info.short : '');
+    // «امروز، ۱۱ دی» / «دیروز، ۱۰ دی» / «۱ دی» (no bullet next to digits: in Vazirmatn «•» reads like the Persian zero «۰»)
+    const dayText = info.rel ? info.chip + (info.short ? '، ' + info.short : '') : (info.short || info.label);
     chip(c, dayText, R, S.top + 96, 60, null, { fill: 'rgba(255,255,255,.18)' });
     const count = 'خبر ' + faDigits(s.index + 1) + ' از ' + faDigits(s.count);
     c.font = font(28, 800); const cw0 = c.measureText(count).width + 60;
@@ -907,7 +908,7 @@
     const cw = chip(c, deskName, R - 10, top - 32, 64, desk.g);
     if (clean(item.place) && clean(item.place) !== deskName) chip(c, clean(item.place), R - 10 - cw - 14, top - 32, 64, null, { fill: 'rgba(255,255,255,.94)', color: desk.ink, stroke: '#fff' });
     let y = top + 64;
-    const when = tehranTime(item.date), meta = [when ? 'ساعت ' + when : '', info.weekday].filter(Boolean).join('  •  ');
+    const when = tehranTime(item.date), meta = [when ? 'ساعت ' + when : '', info.weekday].filter(Boolean).join('، ');
     if (meta) rtl(c, meta, R - 20, y, 28, desk.ink, 800);
     y += 40;
     const h = s.head, step = h.size * 1.4;
@@ -1020,7 +1021,7 @@
       rtl(c, faDigits(i + 1), tx + th - 8 - bw / 2, y + 43, 24, '#ffffff', 900, 'center');
       const right = tx - 24, maxW = right - (L + 28);
       const head = fitText(it.title, { maxWidth: maxW, maxLines: rh >= 150 ? 2 : 1, sizes: [40, 38, 36, 34, 32, 30], lineHeight: 1.36, measure: (s, z) => m(s, z, 900) });
-      const meta = [clean(it.categoryName) || desk.name, clean(it.place), tehranTime(it.date)].filter(Boolean).join('  •  ');
+      const meta = [clean(it.categoryName) || desk.name, clean(it.place), tehranTime(it.date)].filter(Boolean).join('، ');
       const blockH = head.lines.length * head.size * 1.36 + 36;
       let yy = y + (rh - blockH) / 2;
       textLines(c, head.lines, right, yy, head.size, head.size * 1.36, INK, 900);
