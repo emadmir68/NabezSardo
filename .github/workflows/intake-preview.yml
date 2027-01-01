@@ -6,11 +6,13 @@ name: Free-plan intake — isolated preview (cron + queue + loopback on a D1 cop
 # Production is only READ (one SELECT of the editorial document). The preview has no Telegram/Rubika/WhatsApp,
 # AI or Arvan binding or secret, and AUTO_DISTRIBUTION_ENABLED is unset, so nothing can be sent anywhere.
 # Contacts and citizen reports are stripped from the copy. The preview Worker and queue are deleted at the end.
+# Free-plan D1 reads: the preview's D1 copy shares the account's 5,000,000 rows/day, so it no longer starts on
+# every push. Run it by hand, or touch ops/intake-preview.request on a perf/intake-* branch.
 on:
   push:
     branches: ['perf/intake-**']
-    paths-ignore:
-      - cloudflare-deploy-status.json
+    paths:
+      - ops/intake-preview.request
   workflow_dispatch:
 
 permissions:
@@ -86,10 +88,10 @@ jobs:
                       "CLOUDFLARE_PRIMARY": "1", "CUTOVER_MODE": "cloudflare-only", "PUBLIC_PRESENTATION": "luxe", "CLOUDFLARE_ASSET_VERSION": "intake-$GITHUB_SHA",
                       "INTAKE_PREVIEW": "1", "DISABLE_EDITORIAL_ART": "1" },
             "d1_databases": [ { "binding": "DB", "database_name": "$PREVIEW_DB", "database_id": "$PREVIEW_DB_ID" } ],
-            "triggers": { "crons": ["*/1 * * * *"] },
+            "triggers": { "crons": ["*/5 * * * *"] },
             "queues": {
               "producers": [ { "binding": "BACKGROUND_QUEUE", "queue": "$PREVIEW_QUEUE" } ],
-              "consumers": [ { "queue": "$PREVIEW_QUEUE", "max_batch_size": 1, "max_batch_timeout": 5, "max_retries": 3, "max_concurrency": 1, "retry_delay": 60 } ]
+              "consumers": [ { "queue": "$PREVIEW_QUEUE", "max_batch_size": 1, "max_batch_timeout": 5, "max_retries": 1, "max_concurrency": 1, "retry_delay": 60 } ]
             }
           }
           EOF

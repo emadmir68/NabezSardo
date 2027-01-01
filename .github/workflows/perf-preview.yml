@@ -114,7 +114,7 @@ jobs:
           (cd /tmp/base && npm ci --no-audit --no-fund >/dev/null)
           cp src/perf-preview-worker.mjs /tmp/base/src/perf-preview-worker.mjs
           write_cfg /tmp/perf/wrangler.base.jsonc /tmp/base "" "[]"
-          write_cfg /tmp/perf/wrangler.candidate.jsonc "$GITHUB_WORKSPACE" ', "PUBLIC_INDEX_ONLY_CRON": "1"' '["*/1 * * * *"]'
+          write_cfg /tmp/perf/wrangler.candidate.jsonc "$GITHUB_WORKSPACE" ', "PUBLIC_INDEX_ONLY_CRON": "1"' '["*/5 * * * *"]'
           echo "base: $(git -C /tmp/base rev-parse --short HEAD)  candidate: $(git rev-parse --short HEAD)" | tee -a /tmp/perf/summary.txt
 
       - name: "Phase A: base code (cloudflare-migration) cold + warm"
