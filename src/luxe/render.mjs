@@ -137,6 +137,35 @@ function sectionHead(title, { href = '', link = 'همه', c = null, id = '', sub
   return `<header class="nz-shead"${c ? ` style="${deskVars(c)}"` : ''}><h2${id ? ` id="${id}"` : ''}>${c ? '<i class="nz-dot" aria-hidden="true"></i>' : ''}${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}${href ? `<a class="nz-more" href="${href}">${esc(link)}${ARROW}</a>` : ''}</header>`;
 }
 
+/* ---------- accessibility (low vision) ----------
+   Reader preferences live in localStorage ("nz-a11y") and are applied by a tiny inline script in <head> before
+   the first paint (no flash, nothing on the server: edge-cached HTML stays identical for everyone).
+   Attributes on <html>: data-a11y-text="lg|xl", data-a11y-contrast="high", data-a11y-motion="off",
+   data-a11y-spacing="on", data-a11y-links="on". The panel itself is wired by /assets/luxe/a11y.js. */
+export const A11Y_HEAD = `<script>(function(){var h=document.documentElement;h.classList.add('nz-a11y-js');try{var p=JSON.parse(localStorage.getItem('nz-a11y')||'{}');if(p.text==='lg'||p.text==='xl')h.setAttribute('data-a11y-text',p.text);if(p.contrast)h.setAttribute('data-a11y-contrast','high');if(p.motion)h.setAttribute('data-a11y-motion','off');if(p.spacing)h.setAttribute('data-a11y-spacing','on');if(p.links)h.setAttribute('data-a11y-links','on');}catch(e){}})();</script>`;
+const A11Y_ICON = '<svg class="nz-a11y-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10.25"/><circle cx="12" cy="6.6" r="1.6" class="nz-a11y-ico__fill"/><path d="M6.8 9.4c1.7.5 3.4.8 5.2.8s3.5-.3 5.2-.8M12 10.2v3.6m0 0-2.4 5.1m2.4-5.1 2.4 5.1"/></svg>';
+const A11Y_BUTTON = `<button type="button" class="nz-a11y-btn" data-a11y-open aria-haspopup="dialog" aria-controls="nz-a11y" aria-expanded="false">${A11Y_ICON}<span>دسترس‌پذیری</span></button>`;
+const a11ySwitch = (key, label, hint) => `<label class="nz-a11y-row"><span class="nz-a11y-row__t"><b>${label}</b><small>${hint}</small></span><input type="checkbox" role="switch" class="nz-a11y-switch" data-a11y-key="${key}"></label>`;
+const A11Y_PANEL = `<div class="nz-a11y" id="nz-a11y" role="dialog" aria-modal="true" aria-labelledby="nz-a11y-h" aria-describedby="nz-a11y-d" hidden data-a11y-panel>
+<div class="nz-a11y__scrim" data-a11y-close></div>
+<div class="nz-a11y__card" tabindex="-1">
+<header class="nz-a11y__head">${A11Y_ICON}<div><h2 id="nz-a11y-h">دسترس‌پذیری</h2><p id="nz-a11y-d">تنظیمات خوانایی روی همین دستگاه ذخیره می‌شود.</p></div><button type="button" class="nz-a11y__x" data-a11y-close aria-label="بستن پنل دسترس‌پذیری"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+<fieldset class="nz-a11y-size"><legend>اندازه متن</legend><div class="nz-a11y-seg">
+<label><input type="radio" name="nz-a11y-text" value="" data-a11y-text><span><i style="font-size:15px">ا</i>معمولی</span></label>
+<label><input type="radio" name="nz-a11y-text" value="lg" data-a11y-text><span><i style="font-size:19px">ا</i>درشت</span></label>
+<label><input type="radio" name="nz-a11y-text" value="xl" data-a11y-text><span><i style="font-size:23px">ا</i>خیلی درشت</span></label>
+</div></fieldset>
+<div class="nz-a11y-list">
+${a11ySwitch('contrast', 'کنتراست بالا', 'زمینه یکدست به جای شیشه، متن پررنگ و حاشیه‌های واضح')}
+${a11ySwitch('motion', 'توقف حرکت‌ها', 'پس‌زمینه متحرک، کج‌شدن کارت‌ها، ضربان و نوار تیترها متوقف می‌شود')}
+${a11ySwitch('spacing', 'فاصله‌گذاری خوانا', 'فاصله سطرها، واژه‌ها و بندها بیشتر و طول سطر کوتاه‌تر')}
+${a11ySwitch('links', 'زیرخط پیوندها', 'همه پیوندها با خط زیرین مشخص می‌شوند')}
+</div>
+<p class="nz-a11y__auto" data-a11y-auto hidden>حرکت‌ها طبق تنظیم «کاهش حرکت» دستگاه شما متوقف است.</p>
+<div class="nz-a11y__foot"><button type="button" class="nz-btn nz-btn--ghost" data-a11y-reset>بازنشانی تنظیمات</button><button type="button" class="nz-btn nz-btn--ink" data-a11y-close>تأیید</button></div>
+</div>
+</div>`;
+
 /* ---------- shell ---------- */
 function masthead(ctx, active, isHome) {
   const nav = NAV.map(n => `<a href="${n.href}"${n.key === active ? ' aria-current="page"' : ''}>${esc(n.label)}</a>`).join('');
@@ -151,6 +180,7 @@ function masthead(ctx, active, isHome) {
 <div class="nz-mast__date"><span class="nz-chip-glass nz-mast__day"><b>${esc(persianWeekdayDate(now))}</b></span><span class="nz-chip-glass nz-mast__clock"><i class="nz-live" aria-hidden="true"></i><span data-clock>${esc(TEHRAN_CLOCK.format(now))}</span><span class="nz-mast__tz">به وقت تهران</span></span></div>
 <div class="nz-mast__brand">${brand}<div class="nz-mast__beat">${PULSE_LINE}</div><p class="nz-mast__motto">روایت زنده ساردوئیه، جیرفت و جنوب کرمان</p></div>
 <div class="nz-mast__tools">
+${A11Y_BUTTON}
 <form class="nz-search" action="/search" method="get" role="search"><label class="nz-sr" for="nz-q">جستجو در خبرها</label><input id="nz-q" name="q" type="search" placeholder="جستجو در خبرها" autocomplete="off" value="${esc(ctx.query || '')}"><button type="submit" aria-label="جستجو">${SEARCH_ICON}</button></form>
 <a class="nz-btn nz-btn--glow nz-mast__send" href="/send-news">ارسال خبر</a>
 </div>
@@ -199,6 +229,7 @@ function page(ctx, { title, description = '', canonical = '/', active = '', body
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+${A11Y_HEAD}
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta name="robots" content="${robots}">
@@ -229,7 +260,9 @@ ${MOTIF_SPRITE}
 ${masthead(ctx, active, isHome)}
 <main id="main" class="nz-main">${body}</main>
 ${footer(ctx)}
+${A11Y_PANEL}
 <script src="${assetUrl(ctx, 'nabz.js')}" defer></script>
+<script src="${assetUrl(ctx, 'a11y.js')}" defer></script>
 ${scripts}
 </body>
 </html>`;
@@ -442,7 +475,7 @@ ${showDeck ? `<p class="nz-art__deck article-deck"><span class="lang-fa">${esc(T
 <div class="nz-art__hero-wrap">${hero}</div>
 ${share}
 <div class="nz-art__body article-body nz-glass nz-glass--read">${illusFig}<div class="lang-fa nz-prose" dir="rtl">${paragraphs.map(p => `<p>${esc(fixColon(p))}</p>`).join('')}</div>
-${gallery.length ? `<div class="nz-gallery">${gallery.map(s => `<a href="${esc(s)}" target="_blank" rel="noopener"><img src="${esc(s)}" alt="" loading="lazy" decoding="async"></a>`).join('')}</div>` : ''}
+${gallery.length ? `<div class="nz-gallery">${gallery.map((s, i) => `<a href="${esc(s)}" target="_blank" rel="noopener"><img src="${esc(s)}" alt="${esc('تصویر ' + faDigits(String(i + 1)) + ' از گالری خبر: ' + title)}" loading="lazy" decoding="async"></a>`).join('')}</div>` : ''}
 <aside class="nz-art__note"><div><b>${esc(author)}</b><span>${esc(fa(a.authorRole) || 'تحریریه')} · نبض ساردو</span></div><a href="/contact?subject=${encodeURIComponent('درخواست اصلاح خبر: ' + title)}">گزارش خطا یا درخواست اصلاح</a></aside>
 </div>
 </div>
