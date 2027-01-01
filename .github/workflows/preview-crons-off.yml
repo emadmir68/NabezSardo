@@ -1,0 +1,41 @@
+name: Free-plan D1 — stop preview Worker crons (manual)
+
+# The performance preview Worker "nabzesardo-perf-preview" (perf-preview.yml) stays deployed after its run with a
+# cron that refreshes the public index on its own D1 copy. D1's free daily limits (5,000,000 rows read, 100,000
+# written) are per ACCOUNT, so that cron spends the same budget production needs. This removes only the preview
+# Workers' cron schedules (wrangler triggers deploy with an empty list); their code, workers.dev URL and D1
+# copies stay. Production (nabzesardo-cloudflare) is never touched. Run by hand, or push ops/preview-crons-off.
+on:
+  push:
+    branches: ['ops/preview-crons-off']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  crons-off:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install wrangler
+        run: npm install --no-audit --no-fund
+      - name: Remove cron schedules from preview Workers
+        shell: bash
+        run: |
+          set -uo pipefail
+          for name in nabzesardo-perf-preview nabzesardo-intake-preview; do
+            test "$name" != "nabzesardo-cloudflare" || exit 1
+            mkdir -p "/tmp/off-$name"
+            printf '{ "name": "%s", "main": "%s/src/perf-preview-worker.mjs", "compatibility_date": "2026-09-21", "workers_dev": true, "triggers": { "crons": [] } }\n' "$name" "$GITHUB_WORKSPACE" > "/tmp/off-$name/wrangler.jsonc"
+            if npx wrangler triggers deploy --config "/tmp/off-$name/wrangler.jsonc" 2>&1 | grep -v -i "token\|secret" | tail -5; then
+              echo "$name: cron schedules removed (or Worker not present)"
+            fi
+          done

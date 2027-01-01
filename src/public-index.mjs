@@ -267,25 +267,44 @@ function upserts(DB, rows) {
 }
 
 /**
- * Scheduled refresh. Cheap when nothing changed (two small reads). When the editorial document changed it
- * processes only changed stories, at most `chunk` per run, and writes everything in one atomic D1 batch.
- * A run that dies before its batch (CPU limit) leaves an attempt marker; the next run halves its chunk.
+ * Scheduled refresh. Cheap when nothing changed: the meta/attempt rows plus ONE row for the document's stamp
+ * (updated_at + length). Only when that stamp moved does it compute the public stamp (a json_each over the
+ * articles, which D1 bills per element) to tell a newsroom-only write from a public change. When the public
+ * document changed it processes only changed stories, at most `chunk` per run, and writes everything in one
+ * atomic D1 batch. A run that dies before its batch (CPU limit) leaves an attempt marker; the next run halves
+ * its chunk. View counts and the time-dependent config are refreshed by the full pass at least every 10 minutes.
  */
+export const FULL_PASS_MS = 600000;
+const DOC_CHEAP_SQL = "SELECT updated_at AS at, length(value) AS len FROM app_state WHERE key='db'";
+const DOC_PUBLIC_SQL = "SELECT length(json_remove(value,'$.newsMonitor')) AS len, (SELECT COUNT(*) || ':' || COALESCE(MAX(json_extract(j.value,'$.updatedAt')),'') || ':' || COALESCE(MAX(json_extract(j.value,'$.publishedAt')),'') FROM json_each(app_state.value,'$.articles') j) AS at FROM app_state WHERE key='db'";
 export async function refreshPublicIndex({ DB, artNames, turnstileKey = '', force = false, now = Date.now() }) {
   const pre = await readRows(DB, [KEYS.meta, KEYS.attempt]);
   const meta = parse(pre[KEYS.meta], null);
   const attempt = parse(pre[KEYS.attempt], null);
-  const stamp = await DB.prepare("SELECT length(value) AS len, updated_at AS at FROM app_state WHERE key='db'").first();
-  if (!stamp) return { ok: false, reason: 'missing-newsroom-state' };
-  const views = await DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(views),0) AS v FROM article_view_counts').first().catch(() => null);
-  const dbStamp = String(stamp.len) + '|' + String(stamp.at);
-  const viewStamp = views ? String(views.n) + '|' + String(views.v) : '';
+  // The newsroom monitor writes its own state (sources, queue, logs) into the same document; that never changes
+  // public output, so the public stamp covers everything except newsMonitor, plus the newest article edit time.
+  const cheap = await DB.prepare(DOC_CHEAP_SQL).first();
+  if (!cheap) return { ok: false, reason: 'missing-newsroom-state' };
+  const cheapStamp = String(cheap.at) + '|' + String(cheap.len);
+  let dbStamp;
+  if (meta && meta.cheapStamp === cheapStamp && meta.dbStamp) dbStamp = meta.dbStamp;
+  else {
+    const stamp = await DB.prepare(DOC_PUBLIC_SQL).first();
+    if (!stamp) return { ok: false, reason: 'missing-newsroom-state' };
+    dbStamp = String(stamp.len) + '|' + String(stamp.at);
+  }
   const age = meta ? now - Date.parse(meta.builtAt || 0) : Infinity;
-  // Views alone refresh the "most read" order at most every 5 minutes; the site config (breaking-news expiry)
-  // is time-dependent, so a full pass runs at least every 10 minutes.
-  const unchanged = meta && meta.format === INDEX_FORMAT && meta.complete && meta.dbStamp === dbStamp &&
-    (meta.viewStamp === viewStamp || age < 300000) && age < 600000;
-  if (unchanged && !force && !attempt) return { ok: true, skipped: true, meta };
+  const unchanged = meta && meta.format === INDEX_FORMAT && meta.complete && meta.dbStamp === dbStamp && age < FULL_PASS_MS;
+  if (unchanged && !force && !attempt) {
+    // A newsroom-only write: remember its cheap stamp so the next tick skips the json_each (one small write).
+    if (meta.cheapStamp !== cheapStamp) {
+      const nextMeta = { ...meta, cheapStamp };
+      await DB.prepare("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
+        .bind(KEYS.meta, JSON.stringify(nextMeta)).run();
+      return { ok: true, skipped: true, meta: nextMeta };
+    }
+    return { ok: true, skipped: true, meta };
+  }
   let chunk = DEFAULT_CHUNK;
   if (attempt && Number(attempt.chunk)) chunk = Math.max(MIN_CHUNK, Math.floor(Number(attempt.chunk) / 2));
   else if (meta && Number(meta.chunk)) chunk = Math.min(MAX_CHUNK, Math.max(MIN_CHUNK, Number(meta.chunk)));
@@ -293,7 +312,7 @@ export async function refreshPublicIndex({ DB, artNames, turnstileKey = '', forc
     readRows(DB, [KEYS.state, KEYS.list]),
     DB.prepare("SELECT value FROM app_state WHERE key='db'").first(),
     DB.prepare('SELECT article_id,views FROM article_view_counts').all().catch(() => ({ results: [] })),
-    artNames ? Promise.resolve(artNames) : Promise.resolve(new Set())
+    typeof artNames === 'function' ? Promise.resolve(artNames()) : Promise.resolve(artNames || new Set())
   ]);
   const prevState = parse(rows[KEYS.state], null);
   // Mark the attempt before the CPU-heavy part when this is a (re)build, so a run killed mid-way shrinks the next one.
@@ -303,7 +322,7 @@ export async function refreshPublicIndex({ DB, artNames, turnstileKey = '', forc
   const counts = new Map((viewRows.results || []).map(r => [String(r.article_id), Number(r.views || 0)]));
   const out = buildUpdate({ dbText: dbRow?.value, prevState, prevList: parse(rows[KEYS.list], null), artNames: names, viewCounts: counts, turnstileKey, chunk, now });
   if (!out.ok) return out;
-  const nextMeta = { ...out.meta, dbStamp: out.meta.complete ? dbStamp : '', viewStamp, chunk: out.stats.pending ? chunk : Math.min(MAX_CHUNK, chunk + 8) };
+  const nextMeta = { ...out.meta, dbStamp: out.meta.complete ? dbStamp : '', cheapStamp: out.meta.complete ? cheapStamp : '', chunk: out.stats.pending ? chunk : Math.min(MAX_CHUNK, chunk + 8) };
   const statements = upserts(DB, [...out.writes, { key: KEYS.state, value: JSON.stringify(out.state) }, { key: KEYS.meta, value: JSON.stringify(nextMeta) }]);
   if (out.deletes.length) statements.push(DB.prepare('DELETE FROM app_state WHERE key IN (' + out.deletes.map(() => '?').join(',') + ')').bind(...out.deletes));
   statements.push(DB.prepare('DELETE FROM app_state WHERE key=?').bind(KEYS.attempt));
@@ -315,6 +334,8 @@ export async function refreshPublicIndex({ DB, artNames, turnstileKey = '', forc
 const MEMO_TTL_MS = 20000;
 let memo = { at: 0, index: null, promise: null };
 export function resetPublicIndexMemo() { memo = { at: 0, index: null, promise: null }; }
+/** The last index this isolate loaded, however old (used only to vet stale copies while D1 refuses queries). */
+export function lastPublicIndex() { return memo.index; }
 
 // A healthy refresh rewrites the meta row at least every 10 minutes. An index older than this is treated as
 // missing (readers fall back to the full-document path) so a refresh that keeps failing can never freeze the
@@ -374,11 +395,14 @@ export async function storyGoneStatus(DB, key) {
   return 404;
 }
 
+// Story rows by primary-key range. SQLite's LIKE is case-insensitive, so `key LIKE 'pub:v1:a:%'` cannot use the
+// key index and D1 bills a scan of every app_state row; this range reads only the story rows.
+export const STORY_RANGE = "key >= 'pub:v1:a:' AND key < 'pub:v1:a;'";
 /** Ids of public stories whose search text contains the normalised query (the match runs inside D1). */
 export async function searchPublicIds(DB, normalizedQuery) {
   const q = String(normalizedQuery || '');
   if (!q) return new Set();
-  const { results } = await DB.prepare("SELECT substr(key, ?) AS id FROM app_state WHERE key LIKE 'pub:v1:a:%' AND instr(json_extract(value,'$._s'), ?) > 0")
+  const { results } = await DB.prepare("SELECT substr(key, ?) AS id FROM app_state WHERE " + STORY_RANGE + " AND instr(json_extract(value,'$._s'), ?) > 0")
     .bind(KEYS.articlePrefix.length + 1, q).all();
   return new Set((results || []).map(r => String(r.id)));
 }
@@ -388,7 +412,7 @@ export async function fullArticlesJson(DB, index) {
   // Views come from the current list (stories rows keep their build-time count); D1 patches them in.
   const views = {};
   for (const a of index.articles) views[String(a.id)] = Number(a.views || 0);
-  const { results } = await DB.prepare("SELECT substr(key, ?1) AS id, json_set(json_remove(value,'$._s'),'$.views',COALESCE(json_extract(?2,'$.\"'||substr(key, ?1)||'\"'),json_extract(value,'$.views'))) AS v FROM app_state WHERE key LIKE 'pub:v1:a:%'")
+  const { results } = await DB.prepare("SELECT substr(key, ?1) AS id, json_set(json_remove(value,'$._s'),'$.views',COALESCE(json_extract(?2,'$.\"'||substr(key, ?1)||'\"'),json_extract(value,'$.views'))) AS v FROM app_state WHERE " + STORY_RANGE)
     .bind(KEYS.articlePrefix.length + 1, JSON.stringify(views)).all();
   const byId = new Map((results || []).map(r => [String(r.id), r.v]));
   const parts = [];

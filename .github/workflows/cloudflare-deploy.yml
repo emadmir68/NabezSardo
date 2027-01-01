@@ -80,6 +80,26 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Apply D1 read indexes (idempotent, never blocks the deploy)
+        # cloudflare/read-indexes.sql only has CREATE TABLE/INDEX IF NOT EXISTS on small tables; running it on
+        # every deploy is a no-op once applied. The Worker gives the same results without the indexes (it only
+        # scans more rows), so a failure here (e.g. D1's daily limit already spent) is reported and skipped.
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          # --command (not --file): a remote --file run goes through D1's import, which pauses queries meanwhile.
+          sql="$(grep -v '^[[:space:]]*--' cloudflare/read-indexes.sql | tr '\n' ' ')"
+          if npx wrangler d1 execute nabzesardo-cloudflare-db --remote --yes --command "$sql" > /tmp/read-indexes.log 2>&1; then
+            echo "D1 read indexes applied"
+          else
+            echo "::warning::D1 read indexes not applied this run (the Worker works without them)."
+            grep -v -i "token\|secret" /tmp/read-indexes.log | tail -20
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Deploy Worker
         run: npx wrangler deploy
         env:

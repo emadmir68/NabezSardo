@@ -24,3 +24,5 @@ CREATE TABLE IF NOT EXISTS media_chunks (
 
 CREATE INDEX IF NOT EXISTS idx_media_chunks_name
 ON media_chunks(name);
+
+-- Free-plan D1 read indexes: see cloudflare/read-indexes.sql (applied by the deploy workflow).
