@@ -63,11 +63,12 @@ jobs:
         run: |
           set -euo pipefail
           for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/health" || true); [ "$c" = 200 ] && break; sleep 4; done
-          curl -fsS "$PREVIEW_URL/health" | grep -q '"readOnly":true'
-          for f in nabz.css taste.css nabz.js fonts/vazirmatn-var.woff2; do
+          curl -fsS -o /tmp/health.json "$PREVIEW_URL/health" && grep -q '"readOnly":true' /tmp/health.json
+          for f in nabz.css taste.css press.css nabz.js fonts/vazirmatn-var.woff2; do
             curl -fsSI --retry 5 --retry-all-errors --retry-delay 3 "$PREVIEW_URL/assets/luxe/$f?v=$GITHUB_SHA" >/dev/null
           done
-          curl -fsS "$PREVIEW_URL/assets/luxe/taste.css" | grep -q 'Kerman Light'
+          curl -fsS -o /tmp/taste.css "$PREVIEW_URL/assets/luxe/taste.css" && grep -q 'Kerman Light' /tmp/taste.css
+          curl -fsS -o /tmp/press.css "$PREVIEW_URL/assets/luxe/press.css" && grep -q 'Kerman Press' /tmp/press.css
           for p in / /all-news /about /contact; do
             code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --retry 3 --retry-delay 3 "$PREVIEW_URL$p" || true)
             echo "$p -> $code"
