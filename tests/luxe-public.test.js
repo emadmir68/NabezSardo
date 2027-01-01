@@ -66,14 +66,14 @@ test('active navigation follows the section and category pages carry the desk pa
   const {html}=render('/category/incidents');
   assert.match(html,/href="\/category\/incidents" aria-current="page"/);
   assert.match(html,/<h1>اخبار حوادث<\/h1>/);
-  assert.match(html,/class="nz-phead nz-glass" style="--c:#b3261e;--g1:#d6363a;--g2:#ff9353;--g3:#7d1f63"/);
+  assert.match(html,/class="nz-phead nz-glass" style="--c:#b3261e;--g1:#c8283f;--g2:#f08a4b;--g3:#7a1a3a"/);
 });
-test('AI illustrations are never covers: designed glass covers instead, no svg placeholders',()=>{
+test('AI illustrations are never covers: designed Kerman-tile covers instead, no svg placeholders',()=>{
   const {html}=render('/all-news');
   assert.match(html,/nz-fig--designed/);
-  assert.match(html,/class="nz-cover nz-cover--/);
-  assert.match(html,/class="nz-cover__lens"/);
-  assert.match(html,/<use href="#nz-[a-z]+"/);
+  assert.match(html,/class="nz-cover nz-cover--[a-z]+ nz-cover--(khatam|bannai|shamseh)"/);
+  assert.doesNotMatch(html,/<div class="nz-cover[^"]*"[^>]*><i class="nz-cover__lens"/);
+  assert.doesNotMatch(html,/<use href="#nz-[a-z]+"/);
   assert.doesNotMatch(html,/auto-cover-1\.svg/);
   assert.doesNotMatch(html,/ns-art-v1\.jpg/);
 });
